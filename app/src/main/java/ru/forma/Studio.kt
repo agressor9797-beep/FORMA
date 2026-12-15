@@ -9,6 +9,7 @@ import android.opengl.EGL14.*
 import android.opengl.GLES20.*
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.view.TextureView
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -24,6 +25,15 @@ internal class StudioView(context: Context, private val item: Item, private val 
     private var worker: Handler?=null
     private var renderer: StudioRenderer?=null
     private var shown=false
+    private var lastLoss: Long?=null
+    private var unavailable=false
+    private fun fallback() {
+        if(unavailable) return
+        unavailable=true
+        alpha=0f
+        shown=false
+        ready(false)
+    }
     @Volatile private var pose=Pose()
     private var w=0
     private var h=0
@@ -45,11 +55,12 @@ internal class StudioView(context: Context, private val item: Item, private val 
             } catch (e: RuntimeException) {
                 android.util.Log.w("FORMA","3D preview unavailable",e)
                 gl.close()
-                post { if(renderer===gl) { renderer=null; ready(false) } }
+                post { if(renderer===gl) { renderer=null; fallback() } }
             }
         }
     }
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture,width: Int,height: Int) {
+        if(unavailable) return
         worker=Handler(HandlerThread("FORMA Studio").apply { start() }.looper)
         renderer=StudioRenderer(surface,resources,item,paint)
         onSurfaceTextureSizeChanged(surface,width,height)
@@ -59,11 +70,17 @@ internal class StudioView(context: Context, private val item: Item, private val 
         requestFrame()
     }
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-        if(!shown && renderer!=null) { shown=true; ready(true) }
+        if(surface===surfaceTexture && !shown && renderer!=null) { shown=true; ready(true) }
     }
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-        shown=false
-        ready(false)
+        // Stop cycling between the bitmap and failing surfaces on affected devices.
+        val now=SystemClock.elapsedRealtime()
+        if(lastLoss?.let { now-it<2000L } == true) fallback()
+        else if(shown) {
+            shown=false
+            ready(false)
+        }
+        lastLoss=now
         val gl=renderer
         renderer=null
         val handler=worker ?: return true
@@ -178,7 +195,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
             }
             glDrawElements(GL_TRIANGLES,part.count,GL_UNSIGNED_SHORT,0)
         }
-        check(eglSwapBuffers(display,window))
+        check(glGetError()==GL_NO_ERROR && eglSwapBuffers(display,window))
     }
 
     fun close() {

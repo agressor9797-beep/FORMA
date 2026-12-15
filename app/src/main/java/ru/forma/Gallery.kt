@@ -195,12 +195,12 @@ private val finishes = listOf(
 )
 
 @Composable
-private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boolean)->Unit) {
-    var scale by remember(artOnly) { mutableFloatStateOf(1f) }
-    var offset by remember(artOnly) { mutableStateOf(Offset.Zero) }
-    var ready by remember(item,artOnly) { mutableStateOf(false) }
-    var yaw by remember(artOnly) { mutableFloatStateOf(5f) }
-    var pitch by remember(artOnly) { mutableFloatStateOf(-9f) }
+private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean, setArt: (Boolean)->Unit) {
+    var scale by remember(item,artOnly,use3D) { mutableFloatStateOf(1f) }
+    var offset by remember(item,artOnly,use3D) { mutableStateOf(Offset.Zero) }
+    val ready = remember(item,artOnly,use3D) { mutableStateOf(false) }
+    var yaw by remember(item,artOnly,use3D) { mutableFloatStateOf(5f) }
+    var pitch by remember(item,artOnly,use3D) { mutableFloatStateOf(-9f) }
     val motion = spring<Float>(dampingRatio=.92f,stiffness=260f)
     val turn by animateFloatAsState(yaw,motion,label="turn")
     val tilt by animateFloatAsState(pitch,motion,label="tilt")
@@ -213,16 +213,16 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boole
     }
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().heightIn(min=150.dp,max=380.dp).aspectRatio(1.3f)
-            .clipToBounds().pointerInput(artOnly) {
+            .clipToBounds().pointerInput(item,artOnly,use3D) {
                 detectTapGestures(onDoubleTap={ if(scale==1f) level(2.5f) else reset() })
-            }.pointerInput(artOnly,ready) {
+            }.pointerInput(item,artOnly,use3D) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed=false)
                     do {
                         val event=awaitPointerEvent()
                         val pan=event.calculatePan()
                         val multi=event.changes.count { it.pressed }>=2
-                        if(multi || !ready || artOnly) {
+                        if(multi || !ready.value) {
                             val next=(scale*event.calculateZoom()).coerceIn(1f,4f)
                             val center=event.calculateCentroid(useCurrent=false)
                             if(center!=Offset.Unspecified) {
@@ -250,12 +250,17 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boole
             if(artOnly) Image(painterResource(finishes[item.finish]),"Рисунок скина",
                 view.fillMaxHeight(),contentScale=ContentScale.Fit)
             else key(item) {
-                if(!ready) Skin(item,view.aspectRatio(2.85f),full=true)
-                AndroidView(
-                    factory={ ctx -> StudioView(ctx,item,finishes[item.finish]) { ready=it } },
-                    modifier=Modifier.fillMaxSize(),
-                    update={ it.move(Pose(turn,tilt,zoomed*reveal,shift.x,shift.y)) }
-                )
+                // Keep both layers in fixed slots. Frame availability affects drawing only.
+                Skin(item,view.aspectRatio(2.85f).drawWithContent {
+                    if(!ready.value) drawContent()
+                },full=true)
+                if(use3D) {
+                    AndroidView(
+                        factory={ ctx -> StudioView(ctx,item,finishes[item.finish]) { ready.value=it } },
+                        modifier=Modifier.matchParentSize(),
+                        update={ it.move(Pose(turn,tilt,zoomed*reveal,shift.x,shift.y)) }
+                    )
+                }
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
@@ -264,7 +269,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boole
             TextButton({level(scale+.5f)},enabled=scale<4f) { Text("+",fontSize=22.sp) }
             OutlinedButton({setArt(!artOnly)}) { Text(if(artOnly) "Скин" else "Рисунок") }
         }
-        Text(if(ready) "3D · Вращайте пальцем, масштабируйте двумя" else "Двойное касание или два пальца",
+        Text(if(ready.value) "Вращайте пальцем · Увеличивайте двумя" else "Двойное касание или два пальца",
             fontSize=12.sp,color=muted)
     }
 }
@@ -276,6 +281,7 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
     val preview=item.serial==0L
     val special=!preview && fresh && g>=2
     val arrival=remember(item) { Animatable(if(special) 0f else 1f) }
+    var use3D by remember { mutableStateOf(true) }
     var artOnly by remember(item) { mutableStateOf(false) }
     LaunchedEffect(item) {
         if(special) arrival.animateTo(1f,tween(1000,easing=LinearEasing))
@@ -295,6 +301,9 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                     Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text(when { preview -> "Осмотр"; fresh -> "Ваш выигрыш"; else -> "Предмет №${item.serial}" },
                             color=foreground,fontWeight=Bold,fontSize=20.sp,modifier=Modifier.weight(1f))
+                        if(!artOnly) OutlinedButton({ use3D=!use3D },contentPadding=PaddingValues(horizontal=12.dp)) {
+                            Text(if(use3D) "В 2D" else "В 3D")
+                        }
                         IconButton(close) { Icon(Icons.Default.Close,"Закрыть осмотр") }
                     }
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -303,7 +312,7 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                             .padding(horizontal=14.dp,vertical=5.dp),color=accent,fontWeight=Bold)
                         Box(Modifier.fillMaxWidth().background(Brush.radialGradient(
                             listOf(accent.copy(.22f+flash*.42f),Color.Transparent)))) {
-                            ZoomView(item,1f-.5f*(1-t).pow(4)+.09f*flash,artOnly,{artOnly=it})
+                            ZoomView(item,1f-.5f*(1-t).pow(4)+.09f*flash,artOnly,use3D,{artOnly=it})
                         }
                         Text(item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
                         Text("${cases[item.box].name}  ·  № ${item.finish+1}",color=muted)

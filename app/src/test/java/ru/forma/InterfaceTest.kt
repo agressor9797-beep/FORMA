@@ -147,4 +147,39 @@ class InterfaceTest {
         ui.onNodeWithText("Инвентарь · 1").assertExists()
         ui.onNodeWithText("4 750 кр.").assertExists()
     }
+
+    @Test fun inspectPrizeInBothModes() {
+        ui.onNodeWithText("Открыть ×1",substring=true).performClick()
+        ui.onNodeWithText("Пропустить").performClick()
+        ui.onNodeWithText("Ваш выигрыш").assertExists()
+        repeat(2) {
+            ui.onNodeWithText("В 2D").performClick()
+            ui.onNodeWithText("+").performClick()
+            ui.onNodeWithText("1,5×").assertExists()
+            ui.onNodeWithText("Рисунок").performClick()
+            ui.onNodeWithText("Скин").performClick()
+            ui.onNodeWithText("В 3D").performClick()
+            ui.onNodeWithText("1,0×").assertExists()
+        }
+        ui.onNodeWithText("Оставить в инвентаре").performClick()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Инвентарь · 1").assertExists()
+        ui.onNodeWithText("4 750 кр.").assertExists()
+    }
+
+    @Test fun repeatedSurfaceLossStopsSwitching() {
+        ui.runOnIdle {
+            val changes=mutableListOf<Boolean>()
+            val view=StudioView(ui.activity,Item(1,0,0,0),R.drawable.p0) { changes+=it }
+            repeat(3) {
+                val texture=android.graphics.SurfaceTexture(0)
+                view.setSurfaceTexture(texture)
+                // Simulate frame callbacks without requiring a hardware EGL context.
+                view.onSurfaceTextureAvailable(texture,0,0)
+                repeat(6) { view.onSurfaceTextureUpdated(texture) }
+                if(view.onSurfaceTextureDestroyed(texture)) texture.release()
+            }
+            org.junit.Assert.assertEquals(listOf(true,false,true,false),changes)
+        }
+    }
 }
