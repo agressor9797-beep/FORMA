@@ -70,5 +70,5 @@ colors=[(1,.31,.022),(.03,.31,.77),(.034,.38,.21),(.74,.047,.016),(.34,.085,.64)
 for i,c in enumerate(colors):
  paint.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(*c,1)
  txt.data.body='F O R M A    /    0'+str(i+1)
- s.render.filepath=os.path.abspath('app/src/main/res/drawable-nodpi/box%d.png'%i)
+ s.render.filepath=os.path.abspath('art/legacy/box%d.png'%i)
  b.ops.render.render(write_still=True)

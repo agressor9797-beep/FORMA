@@ -1,6 +1,9 @@
 package ru.forma
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Rule
 import org.junit.Test
@@ -47,5 +50,19 @@ class InterfaceTest {
         ui.onNodeWithText("Оставить в инвентаре").performClick()
         ui.onNodeWithText("Инвентарь").performClick()
         ui.onNodeWithText("Инвентарь · 1").assertExists()
+    }
+
+    @Test fun caseAndInspectionTextIsLight() {
+        fun checkLight(label: String) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            ui.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            check(layouts.single().layoutInput.style.color.luminance() > 0.65f)
+        }
+        checkLight("Бархан")
+        checkLight("Содержимое")
+        checkLight("Песчаник")
+        ui.onNodeWithText("Песчаник").performScrollTo().performClick()
+        checkLight("Шанс выпадения 48 %")
     }
 }

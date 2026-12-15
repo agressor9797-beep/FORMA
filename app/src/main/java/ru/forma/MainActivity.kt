@@ -36,10 +36,12 @@ import java.util.Locale
 
 private val bg = Color(0xff0e1117)
 private val panel = Color(0xff1a1f28)
-private val muted = Color(0xffb9c0cd)
+private val foreground = Color(0xfff5f7fc)
+private val muted = Color(0xffc7cfdd)
+private val disabledSurface = Color(0xff293240)
 private val gold = Color(0xffffb56d)
 private val round = RoundedCornerShape(18.dp)
-private val rarity = listOf(0xffa1afbf,0xff62ceac,0xff66a7ff,0xffbb8bff,0xffff7386,0xffffc05a).map { Color(it) }
+private val rarity = listOf(0xffc0cedf,0xff7be5c2,0xff8fc3ff,0xffd0adff,0xffffa1ad,0xffffcf73).map { Color(it) }
 private val crates = listOf(R.drawable.box0,R.drawable.box1,R.drawable.box2,R.drawable.box3,R.drawable.box4,R.drawable.box5,R.drawable.box6)
 private val art = listOf(
     listOf(R.drawable.skin00,R.drawable.skin01,R.drawable.skin02,R.drawable.skin03,R.drawable.skin04,R.drawable.skin05),
@@ -63,9 +65,12 @@ class MainActivity : ComponentActivity() {
         val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare).map { pool.load(this,it,1) }
         setContent {
             DisposableEffect(Unit) { onDispose { pool.release() } }
-            MaterialTheme(colorScheme = darkColorScheme(primary=gold,onPrimary=bg,background=bg,surface=panel,onSurface=Color.White)) {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary=gold, onPrimary=bg, background=bg, onBackground=foreground,
+                surface=panel, onSurface=foreground, onSurfaceVariant=muted
+            )) {
                 var game by remember { mutableStateOf(initial) }
-                CompositionLocalProvider(LocalContentColor provides Color(0xfff4f6fb)) {
+                Surface(color=bg, contentColor=foreground) {
                     Simulator(game, { index ->
                         if(game.audio) pool.play(sounds[index],.8f,.8f,1,0,1f)
                     }) {
@@ -77,6 +82,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+@Composable
+private fun actionColors(tint: Color) = ButtonDefaults.buttonColors(
+    containerColor=tint, contentColor=bg,
+    disabledContainerColor=disabledSurface, disabledContentColor=muted
+)
 
 @Composable
 private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
@@ -97,7 +108,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Image(painterResource(R.drawable.emblem),null, Modifier.size(36.dp).clip(CircleShape))
-            Text(" ФОРМА",fontSize=19.sp,fontWeight=Bold,letterSpacing=2.sp)
+            Text(" ФОРМА",fontSize=19.sp,color=foreground,fontWeight=Bold,letterSpacing=2.sp)
             Spacer(Modifier.weight(1f))
             Text(credits(game.balance), Modifier.background(gold.copy(.11f),CircleShape)
                 .padding(horizontal=16.dp,vertical=9.dp),color=gold,fontWeight=Bold)
@@ -116,7 +127,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
                 play(if(next.items.first().grade>=3) 2 else 1)
             }
         } else if(tab==1) {
-            Text("Инвентарь · ${game.items.size}",Modifier.padding(18.dp),fontSize=25.sp,fontWeight=Bold)
+            Text("Инвентарь · ${game.items.size}",Modifier.padding(18.dp),fontSize=25.sp,color=foreground,fontWeight=Bold)
             if(game.items.isEmpty()) {
                 Column(Modifier.weight(1f).fillMaxWidth(),Arrangement.Center,Alignment.CenterHorizontally) {
                     Image(painterResource(crates[0]),null,Modifier.size(140.dp))
@@ -132,7 +143,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         } else if(spinning!=null) {
             val won = spinning!!
             Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center,Alignment.CenterHorizontally) {
-                Text("Открываем «${cases[won.box].name}»",fontSize=22.sp,fontWeight=Bold)
+                Text("Открываем «${cases[won.box].name}»",fontSize=22.sp,color=foreground,fontWeight=Bold)
                 Wheel(won) { play(if(won.grade>=3) 2 else 1); selected=won; spinning=null }
                 Text("Скин сохранится в инвентаре",color=muted)
             }
@@ -145,10 +156,9 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
                     Box(Modifier.fillMaxWidth().height(205.dp).background(
                         Brush.radialGradient(listOf(color.copy(.26f),Color.Transparent),radius=with(LocalDensity.current) { 225.dp.toPx() })),
                         contentAlignment=Alignment.Center) {
-                        Image(painterResource(crates[page]),c.name,Modifier.fillMaxHeight(.91f)
-                            .rotate(-3f))
+                        Image(painterResource(crates[page]),c.name,Modifier.fillMaxHeight(.96f).padding(horizontal=14.dp))
                     }
-                    Text(c.name,fontWeight=Bold,fontSize=30.sp)
+                    Text(c.name,color=foreground,fontWeight=Bold,fontSize=30.sp)
                 }
             }
             val carousel = rememberLazyListState()
@@ -162,7 +172,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
                     Box(Modifier.padding(horizontal=3.dp).size(50.dp,48.dp).clip(RoundedCornerShape(12.dp)).background(if(p==index)tint.copy(.15f) else panel).clickable(onClickLabel=cases[p].name) {
                         scope.launch { pager.animateScrollToPage(p) }
                     },contentAlignment=Alignment.Center) {
-                        Image(painterResource(crates[p]),cases[p].name, Modifier.size(38.dp))
+                        Image(painterResource(crates[p]),cases[p].name, Modifier.size(45.dp))
                         if(p==index) Box(Modifier.align(Alignment.BottomCenter).size(26.dp,3.dp).background(tint,CircleShape))
                     }
                 }
@@ -172,12 +182,12 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
                 if(next !== game) { play(0); save(next); spinning=next.items.first() }
             },Modifier.fillMaxWidth().padding(horizontal=18.dp).heightIn(min=56.dp),
                 enabled=game.balance>=box.cost && !pager.isScrollInProgress,
-                colors=ButtonDefaults.buttonColors(containerColor=tint,contentColor=bg),shape=round) {
+                colors=actionColors(tint),shape=round) {
                 Text(if(game.balance>=box.cost) "Открыть   ·   ${credits(box.cost)}"
                      else "Не хватает ${credits(box.cost-game.balance)}",fontWeight=Bold,fontSize=17.sp)
             }
             Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("Содержимое",fontSize=20.sp,fontWeight=Bold)
+                Text("Содержимое",fontSize=20.sp,color=foreground,fontWeight=Bold)
                 Spacer(Modifier.weight(1f))
                 Text("Шанс выпадения",color=muted,fontSize=13.sp)
             }
@@ -199,7 +209,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
                         }
                     },
                     label={Text(label,fontSize=11.sp,maxLines=1)},enabled=spinning==null,
-                    colors=NavigationBarItemDefaults.colors(selectedIconColor=gold,selectedTextColor=gold,unselectedIconColor=muted,unselectedTextColor=muted,indicatorColor=gold.copy(.13f)))
+                    colors=NavigationBarItemDefaults.colors(selectedIconColor=gold,selectedTextColor=gold,unselectedIconColor=muted,unselectedTextColor=muted,disabledTextColor=muted,disabledIconColor=muted,indicatorColor=gold.copy(.13f)))
             }
         }
     }
@@ -225,7 +235,7 @@ private fun Tile(item: Item, tag: String, modifier: Modifier = Modifier) {
         }
         Image(painterResource(art[item.box][g]),null,Modifier.fillMaxWidth().height(74.dp))
         Text(models[g],color=muted,fontSize=12.sp)
-        Text(item.skin,fontWeight=Bold,fontSize=15.sp,minLines=2,maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(item.skin,color=foreground,fontWeight=Bold,fontSize=15.sp,minLines=2,maxLines=2,overflow=TextOverflow.Ellipsis)
     }
 }
 
@@ -263,13 +273,13 @@ private fun Inspect(item: Item, fresh: Boolean, close: () -> Unit, sell: () -> U
             Text(when { preview -> "Осмотр"; fresh -> "Ваш выигрыш"; else -> "Предмет №${item.serial}" },color=muted)
             Text(grades[g],color=accent,fontWeight=Bold)
             Image(painterResource(art[item.box][g]),item.skin,Modifier.fillMaxWidth().height(145.dp))
-            Text(item.skin,fontSize=23.sp,fontWeight=Bold)
+            Text(item.skin,fontSize=23.sp,color=foreground,fontWeight=Bold)
             Text("${models[g]}  ·  ${cases[item.box].name}",color=muted)
             if(preview) {
-                Text("Шанс выпадения ${odds[g]} %")
+                Text("Шанс выпадения ${odds[g]} %",color=foreground)
                 Text("${credits(item.copy(wear=1000).price)} — ${credits(item.price)}",color=gold)
             } else {
-                Text(item.condition+" · "+String.format(Locale("ru"),"%.3f",item.wear/1000f))
+                Text(item.condition+" · "+String.format(Locale("ru"),"%.3f",item.wear/1000f),color=foreground)
                 LinearProgressIndicator(progress={item.wear/1000f},Modifier.fillMaxWidth(),color=accent)
                 Button(sell,colors=ButtonDefaults.buttonColors(contentColor=bg),modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
                     Text("Продать за ${credits(item.price)}",fontWeight=Bold)
@@ -289,19 +299,19 @@ private fun ColumnScope.Profile(game: Game, day: Long, save: (Game) -> Unit) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Text("Профиль",Modifier.weight(1f),fontSize=25.sp,fontWeight=Bold)
+            Text("Профиль",Modifier.weight(1f),fontSize=25.sp,color=foreground,fontWeight=Bold)
             Text("Звук  ",color=muted)
             Switch(game.audio,{save(game.copy(audio=it))})
         }
         Column(Modifier.fillMaxWidth().clip(round).background(
             Brush.linearGradient(listOf(Color(0xff3d3027),panel))).padding(16.dp)) {
-            Text("Ежедневная награда",fontSize=19.sp,fontWeight=Bold)
+            Text("Ежедневная награда",fontSize=19.sp,color=foreground,fontWeight=Bold)
             Text("Новый подарок в полночь",color=muted,fontSize=14.sp)
             if(game.lastDay<day) Button({ save(game.claim(today())) },
                 Modifier.padding(top=10.dp).fillMaxWidth()) { Text("Забрать +750 кр.") }
             else Text("Сегодня получено +750 кр.",Modifier.padding(top=12.dp),color=gold)
         }
-        Text("Статистика",fontSize=21.sp,fontWeight=Bold)
+        Text("Статистика",fontSize=21.sp,color=foreground,fontWeight=Bold)
         Column(Modifier.fillMaxWidth().background(panel,round).padding(16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("Открыто кейсов" to game.opened.toString(),
@@ -312,12 +322,12 @@ private fun ColumnScope.Profile(game: Game, day: Long, save: (Game) -> Unit) {
                 "Получено наград" to game.gifts.toString()).forEach { (name,value) ->
                 Row {
                     Text(name,Modifier.weight(1f),color=muted,fontSize=14.sp)
-                    Text(value,fontWeight=Bold)
+                    Text(value,color=foreground,fontWeight=Bold)
                 }
             }
         }
         Text("Достижения · ${game.goals.count { it.progress>=it.target }}/${game.goals.size}",
-            fontSize=21.sp,fontWeight=Bold)
+            color=foreground,fontSize=21.sp,fontWeight=Bold)
         game.goals.zip(listOf("Открыть кейс","Открыть 50 кейсов","Продать 10 скинов",
             "Заключить контракт","Получить 7 наград","Получить реликтовый скин")).forEach { (goal,hint) ->
             val done=goal.progress>=goal.target
@@ -325,7 +335,7 @@ private fun ColumnScope.Profile(game: Game, day: Long, save: (Game) -> Unit) {
                 verticalAlignment=Alignment.CenterVertically) {
                 Icon(Icons.Default.Star,null,tint=if(done) gold else muted)
                 Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
-                    Text(goal.title,fontWeight=Bold)
+                    Text(goal.title,color=foreground,fontWeight=Bold)
                     Text(hint,fontSize=13.sp,color=muted)
                 }
                 Text(if(done) "✓" else "${goal.progress}/${goal.target}",color=if(done) gold else muted)
@@ -342,7 +352,7 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
     val grade = chosen.firstOrNull()?.grade
     val pool = game.items.filter { it.grade<grades.lastIndex && (grade==null || grade==it.grade) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=16.dp)) {
-        Text("Контракт · ${ids.size}/$INPUTS",Modifier.padding(vertical=10.dp),fontSize=24.sp,fontWeight=Bold)
+        Text("Контракт · ${ids.size}/$INPUTS",Modifier.padding(vertical=10.dp),fontSize=24.sp,color=foreground,fontWeight=Bold)
         Text("Выберите 5 скинов одной редкости. Взамен получите один на уровень выше. Реликтовые скины не участвуют.",
             color=muted,fontSize=14.sp,lineHeight=19.sp)
         if(pool.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
@@ -360,13 +370,15 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            TextButton({ids=emptySet()},enabled=ids.isNotEmpty()) { Text("Сбросить") }
-            Button({confirm=true},Modifier.weight(1f),enabled=ids.size==INPUTS) {
+            TextButton({ids=emptySet()},enabled=ids.isNotEmpty(),
+                colors=ButtonDefaults.textButtonColors(disabledContentColor=muted)) { Text("Сбросить") }
+            Button({confirm=true},Modifier.weight(1f),enabled=ids.size==INPUTS,colors=actionColors(gold)) {
                 Text(if(grade==null) "Выберите скины" else "Обмен · ${grades[grade+1]}")
             }
         }
     }
     if(confirm && grade!=null) AlertDialog(
+        containerColor=panel, titleContentColor=foreground, textContentColor=muted,
         onDismissRequest={confirm=false},
         title={Text("Подтвердить обмен?")},
         text={Text("Будут списаны 5 скинов на сумму ${credits(chosen.sumOf { it.price })}. Результат — ${grades[grade+1].lowercase()} скин со случайным износом. Каждый предмет даёт 20 % шанса на свою коллекцию. Отменить обмен нельзя.")},
