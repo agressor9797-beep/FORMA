@@ -15,9 +15,7 @@ import androidx.compose.ui.unit.*
 import kotlin.math.*
 
 @Composable
-internal fun eclipsePhase(): State<Float> =
-    rememberInfiniteTransition(label="eclipse").animateFloat(0f,1f,
-        infiniteRepeatable(tween(4200,easing=LinearEasing)),label="flow")
+internal fun eclipsePhase(): State<Float> = phaseLoop(4200)
 
 @Composable
 internal fun gradeColor(grade: Int): Color {
@@ -52,7 +50,7 @@ internal fun Mystery(modifier: Modifier) {
 @Composable
 internal fun EclipseBanner() {
     val arrival=remember { Animatable(0f) }
-    LaunchedEffect(Unit) { arrival.animateTo(1f,tween(1650,easing=LinearEasing)) }
+    MotionEffect(Unit) { arrival.animateTo(1f,tween(1650,easing=LinearEasing)) }
     val t=arrival.value
     Box(Modifier.fillMaxWidth().height(42.dp).graphicsLayer {
         scaleX=.78f+.22f*min(1f,t*3f)

@@ -33,7 +33,7 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
     val multi = drops.size > 1
     val center by remember { derivedStateOf { progress.value.roundToInt() } }
     val landed by remember { derivedStateOf { progress.value == travel.toFloat() } }
-    LaunchedEffect(drops.first().serial) {
+    MotionEffect(drops.first().serial) {
         var previous = 0
         progress.animateTo(travel.toFloat(), tween(4000, easing=CubicBezierEasing(.18f,.54f,.28f,1f))) {
             // One click per crossing, regardless of the number of simultaneous rows.
@@ -118,6 +118,9 @@ internal fun RepeatButton(index: Int, count: Int, balance: Long, open: () -> Uni
 @Composable
 internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (Item)->Unit,
     open: (Int,Int)->Unit, close: ()->Unit) {
+    val arrival=remember(drops) { Animatable(0f) }
+    val longest=revealLengths[drops.maxOf { it.grade }]
+    MotionEffect(drops) { arrival.animateTo(1f,tween(longest,easing=LinearEasing)) }
     val index = drops.first().box
     val ids = drops.mapTo(mutableSetOf()) { it.serial }
     val kept = game.items.filter { it.serial in ids }
@@ -131,7 +134,8 @@ internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (I
         drops.forEach { item ->
             val color = gradeColor(item.grade)
             val available = item.serial in owned
-            Row(Modifier.fillMaxWidth().clip(round).background(panel)
+            val t=(arrival.value*longest/revealLengths[item.grade]).coerceAtMost(1f)
+            Row(Modifier.fillMaxWidth().arrival(item.grade,t).clip(round).background(panel).radiance(item.grade,t)
                 .background(Brush.horizontalGradient(listOf(color.copy(.18f),Color.Transparent)))
                 .border(1.dp,color.copy(.32f),round).prism(item.grade).clickable(enabled=available) { inspect(item) }
                 .padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -152,6 +156,7 @@ internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (I
 // Stream only the current frame. The animation clock can skip late frames on slow devices.
 @Composable
 internal fun ColumnScope.Unseal(finish: ()->Unit) {
+    val sample=if(LocalGraphics.current.quality==0) 2 else 1
     val res=LocalContext.current.resources
     val time=remember { Animatable(0f) }
     val done by rememberUpdatedState(finish)
@@ -168,13 +173,13 @@ internal fun ColumnScope.Unseal(finish: ()->Unit) {
                             input.readFully(bytes)
                             last++
                         }
-                        BitmapFactory.decodeByteArray(bytes,0,bytes.size).asImageBitmap()
+                        BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply { inSampleSize=sample }).asImageBitmap()
                     }
                 }
             }
         }
     }
-    LaunchedEffect(Unit) {
+    MotionEffect(Unit) {
         time.animateTo(1f,tween(1120,easing=LinearEasing))
         delay(90)
         done()

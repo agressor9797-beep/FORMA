@@ -202,4 +202,23 @@ class InterfaceTest {
         ui.onNodeWithText("Чёрное солнце").performClick()
         ui.onNodeWithText("Шанс выпадения 0,01 %").assertExists()
     }
+
+    @Test fun graphicsPersistAndOpeningStillCompletes() {
+        ui.onNodeWithText("Профиль").performClick()
+        ui.onNodeWithText("Высокое").assertIsSelected()
+        ui.onNodeWithText("60").assertIsSelected()
+        for(label in listOf("Среднее","90","Низкое","30")) {
+            ui.onNodeWithText(label).performScrollTo().performClick().assertIsSelected()
+        }
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithText("Профиль").performClick()
+        ui.onNodeWithText("Низкое").assertIsSelected()
+        ui.onNodeWithText("30").assertIsSelected()
+        ui.onNodeWithText("Кейсы").performClick()
+        ui.onNodeWithText("Открыть ×1",substring=true).performClick()
+        ui.mainClock.advanceTimeBy(6700)
+        ui.onNodeWithText("Ваш выигрыш").assertExists()
+        ui.onNodeWithText("Оставить в инвентаре").performClick()
+        ui.onNodeWithText("4 750 кр.").assertExists()
+    }
 }

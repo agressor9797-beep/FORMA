@@ -40,3 +40,24 @@ with wave.open('app/src/main/res/raw/eclipse.wav','wb') as f:
    result+=(math.sin(phase)+.29*math.sin(phase*2.004)+.12*math.sin(phase*3.98))*min(1,u*115)*math.exp(-u*2.8)*.41
   return int(24500*math.tanh(result)*min(1,(2.6-t)*4))
  f.writeframes(b''.join(struct.pack('<h',eclipse(i/sr)) for i in range(int(2.6*sr))))
+
+# Short felt taps, a metallic confirmation, and progressively richer reward chords.
+for name,duration,notes in [
+ ('navigate',.14,[(0,380),(.029,570)]),
+ ('choose',.10,[(0,760),(.012,1140)]),
+ ('credit',.48,[(0,980),(.062,1470),(.105,1960)]),
+ ('violet',.95,[(0,392),(.08,587),(.17,784)]),
+ ('scarlet',1.45,[(0,147),(0,294),(.09,440),(.19,587),(.26,880),(.36,1175)]),
+ ('gilded',1.95,[(0,196),(0,392),(.09,494),(.17,587),(.26,784),(.38,988),(.51,1568)])]:
+ def tone(t):
+  total=0
+  for start,hz in notes:
+   u=t-start
+   if u<0: continue
+   phase=math.tau*u*hz
+   decay=max(3.6,5/duration)
+   total+=(math.sin(phase)+.16*math.sin(phase*2.01)+.08*math.sin(phase*3.98))*min(1,u*310)*math.exp(-u*decay)
+  return int(22500*math.tanh(.53*total)*min(1,(duration-t)*100))
+ with wave.open('app/src/main/res/raw/'+name+'.wav','wb') as f:
+  f.setparams((1,2,sr,0,'NONE','NONE'))
+  f.writeframes(b''.join(struct.pack('<h',tone(i/sr)) for i in range(int(duration*sr))))

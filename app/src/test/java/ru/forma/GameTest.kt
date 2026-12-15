@@ -150,4 +150,16 @@ class GameTest {
         assertTrue(batch.items.all { it.finish==BLACK_SUN })
         assertSame(batch,batch.trade(batch.items.map { it.serial }.toSet()))
     }
+
+    @Test fun frameGateFollowsPanelAndLimit() {
+        for(refresh in listOf(60,90,120,144)) for(limit in frameRates) {
+            val gate=FrameGate(limit)
+            val frames=(0 until refresh).count { gate.accept(it*1_000_000_000L/refresh) }
+            assertEquals(minOf(refresh,limit),frames)
+            assertTrue(gate.accept(5_000_000_000L))
+            assertFalse(gate.accept(5_000_001_000L))
+        }
+        assertEquals(6,rewardCues.distinct().size)
+        assertEquals(6,revealLengths.distinct().size)
+    }
 }

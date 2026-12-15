@@ -45,6 +45,8 @@ internal val art = listOf(
 
 internal fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."
 
+internal val rewardCues=listOf(1,8,2,9,10,4)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,7 +59,8 @@ class MainActivity : ComponentActivity() {
         }
         val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()).build()
-        val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare,R.raw.tick,R.raw.eclipse).map { pool.load(this,it,1) }
+        val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare,R.raw.tick,R.raw.eclipse,
+            R.raw.navigate,R.raw.choose,R.raw.credit,R.raw.violet,R.raw.scarlet,R.raw.gilded).map { pool.load(this,it,1) }
         setContent {
             DisposableEffect(Unit) { onDispose { pool.release() } }
             MaterialTheme(colorScheme = darkColorScheme(
@@ -65,15 +68,26 @@ class MainActivity : ComponentActivity() {
                 surface=panel, onSurface=foreground, onSurfaceVariant=muted
             )) {
                 var game by remember { mutableStateOf(initial) }
-                Surface(color=bg, contentColor=foreground) {
-                    Simulator(game, { index ->
-                        if (game.audio && hasWindowFocus()) {
-                            val volume = if (index == 3) .48f else .8f
-                            pool.play(sounds[index], volume, volume, 1, 0, 1f)
+                var graphics by remember { mutableStateOf(Graphics(
+                    prefs.getInt("quality",2).coerceIn(0,2),
+                    prefs.getInt("fps",60).takeIf { it in frameRates } ?: 60)) }
+                val cue: (Int)->Unit = remember {
+                    { index ->
+                        if(game.audio && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                            val volume=when(index) { 3 -> .48f; 5,6 -> .38f; 7 -> .6f; else -> .8f }
+                            pool.play(sounds[index],volume,volume,1,0,1f)
                         }
-                    }) {
-                        prefs.edit().putString("game", it.encode()).apply()
-                        game = it
+                    }
+                }
+                CompositionLocalProvider(LocalGraphics provides graphics,LocalCue provides cue) {
+                    Surface(color=bg, contentColor=foreground) {
+                        Simulator(game,cue,{ next ->
+                            graphics=next
+                            prefs.edit().putInt("quality",next.quality).putInt("fps",next.fps).apply()
+                        }) {
+                            prefs.edit().putString("game", it.encode()).apply()
+                            game = it
+                        }
                     }
                 }
             }
@@ -88,7 +102,7 @@ internal fun actionColors(tint: Color) = ButtonDefaults.buttonColors(
 )
 
 @Composable
-private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
+private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Unit, save: (Game) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var day by remember { mutableLongStateOf(today()) }
     LaunchedEffect(Unit) {
@@ -116,7 +130,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         val drops = spinning ?: return
         spinning = null
         val best = drops.maxOf { it.grade }
-        play(if(best==SECRET) 4 else if (best >= 2) 2 else 1)
+        play(rewardCues[best])
         if (best >= 1) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (drops.size == 1) selected = drops.first() else results = drops
     }
@@ -128,7 +142,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
             else -> detail=null
         }
     }
-    Column(Modifier.fillMaxSize().background(bg).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().background(bg).ambience(tab==0 && detail==null && selected==null && results==null && spinning==null).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Image(painterResource(R.drawable.emblem),null, Modifier.size(36.dp).clip(CircleShape))
@@ -142,58 +156,62 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
                 Text("Бесплатно восстановить до 5 000 кр.")
             }
         }
-        if(tab==3) {
-            Profile(game,day,save)
-        } else if(tab==2) {
-            Contracts(game) { next ->
-                save(next)
-                selected=next.items.first()
-                play(if(next.items.first().grade>=2) 2 else 1)
-            }
-        } else if(tab==1) {
-            Text("Инвентарь · ${game.items.size}",Modifier.padding(18.dp),fontSize=25.sp,color=foreground,fontWeight=Bold)
-            if (game.archiveCount > 0) {
-                OutlinedButton({save(game.redeem())},Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
-                    Text("Архив · ${game.archiveCount} шт.  •  Получить ${credits(game.archiveValue)}")
-                }
-            }
-            if(game.items.isEmpty()) {
-                Column(Modifier.weight(1f).fillMaxWidth(),Arrangement.Center,Alignment.CenterHorizontally) {
-                    Image(painterResource(crates[0]),null,Modifier.size(140.dp))
-                    Text("Здесь появятся ваши скины",color=muted)
-                    TextButton({tab=0}) { Text("К кейсам") }
-                }
-            } else LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),contentPadding=PaddingValues(16.dp),
-                horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                items(game.items,key={it.serial}) { item ->
-                    Tile(item,credits(item.price),Modifier.clickable {selected=item})
-                }
-            }
-        } else if(spinning!=null) {
-            val drops = spinning!!
-            Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
-                Text("«${cases[drops.first().box].name}»  ×${drops.size}", fontSize=22.sp, fontWeight=Bold)
-                key(drops.first().serial) {
-                    var intro by remember { mutableStateOf(true) }
-                    if(intro) Unseal { intro=false }
-                    else Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center) {
-                        Wheel(drops, { play(3) }, ::reveal)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Section(tab to detail) {
+                if(tab==3) {
+                    Profile(game,day,graphics,save)
+                } else if(tab==2) {
+                    Contracts(game) { next ->
+                        save(next)
+                        selected=next.items.first()
+                        play(rewardCues[next.items.first().grade])
                     }
-                }
-                OutlinedButton(::reveal, Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=8.dp)) {
-                    Text("Пропустить")
+                } else if(tab==1) {
+                    Text("Инвентарь · ${game.items.size}",Modifier.padding(18.dp),fontSize=25.sp,color=foreground,fontWeight=Bold)
+                    if (game.archiveCount > 0) {
+                        OutlinedButton({save(game.redeem())},Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+                            Text("Архив · ${game.archiveCount} шт.  •  Получить ${credits(game.archiveValue)}")
+                        }
+                    }
+                    if(game.items.isEmpty()) {
+                        Column(Modifier.weight(1f).fillMaxWidth(),Arrangement.Center,Alignment.CenterHorizontally) {
+                            Image(painterResource(crates[0]),null,Modifier.size(140.dp))
+                            Text("Здесь появятся ваши скины",color=muted)
+                            TextButton({tab=0}) { Text("К кейсам") }
+                        }
+                    } else LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),contentPadding=PaddingValues(16.dp),
+                        horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        items(game.items,key={it.serial}) { item ->
+                            Tile(item,credits(item.price),Modifier.clickable { play(6); selected=item })
+                        }
+                    }
+                } else if(spinning!=null) {
+                    val drops = spinning!!
+                    Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
+                        Text("«${cases[drops.first().box].name}»  ×${drops.size}", fontSize=22.sp, fontWeight=Bold)
+                        key(drops.first().serial) {
+                            var intro by remember { mutableStateOf(true) }
+                            if(intro) Unseal { intro=false }
+                            else Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center) {
+                                Wheel(drops, { play(3) }, ::reveal)
+                            }
+                        }
+                        OutlinedButton(::reveal, Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=8.dp)) {
+                            Text("Пропустить")
+                        }
+                    }
+                } else if (results!=null) {
+                    BatchResults(results!!, game, { play(6); selected=it }, ::openCase, { results=null })
+                } else if (detail == null) {
+                    Storefront(game.discovered,game.balance, storefront, { play(5); detail=it }, ::openCase)
+                } else {
+                    CaseContents(game.discovered,detail!!, game.balance, { play(5); detail=null }, ::openCase) { play(6); selected=it }
                 }
             }
-        } else if (results!=null) {
-            BatchResults(results!!, game, { selected=it }, ::openCase, { results=null })
-        } else if (detail == null) {
-            Storefront(game.discovered,game.balance, storefront, { detail=it }, ::openCase)
-        } else {
-            CaseContents(game.discovered,detail!!, game.balance, { detail=null }, ::openCase) { selected=it }
         }
         NavigationBar(containerColor=panel,windowInsets=WindowInsets(0)) {
             listOf("Кейсы","Инвентарь","Контракт","Профиль").forEachIndexed { n,label ->
-                NavigationBarItem(tab==n,{ results=null; if (n==0) detail=null; tab=n },
+                NavigationBarItem(tab==n,{ if(tab!=n || detail!=null || results!=null) play(5); results=null; if (n==0) detail=null; tab=n },
                     icon={
                         Box {
                             Icon(listOf(Icons.Default.Home,Icons.AutoMirrored.Filled.List,
@@ -211,6 +229,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         val single = tab==0 && results==null && item.serial!=0L
         Inspect(item,tab!=1 && results==null,{selected=null},
             repeatOpen=if(single) ({ openCase(item.box,1) }) else null, balance=game.balance) {
+            play(7)
             save(game.sell(item.serial))
             selected=null
         }
@@ -222,7 +241,8 @@ private fun today(): Long = Calendar.getInstance().run {
 }
 
 @Composable
-private fun ColumnScope.Profile(game: Game, day: Long, save: (Game) -> Unit) {
+private fun ColumnScope.Profile(game: Game, day: Long, graphics: (Graphics)->Unit, save: (Game) -> Unit) {
+    val cue=LocalCue.current
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -234,10 +254,11 @@ private fun ColumnScope.Profile(game: Game, day: Long, save: (Game) -> Unit) {
             Brush.linearGradient(listOf(Color(0xff3d3027),panel))).padding(16.dp)) {
             Text("Ежедневная награда",fontSize=19.sp,color=foreground,fontWeight=Bold)
             Text("Новый подарок в полночь",color=muted,fontSize=14.sp)
-            if(game.lastDay<day) Button({ save(game.claim(today())) },
+            if(game.lastDay<day) Button({ cue(7); save(game.claim(today())) },
                 Modifier.padding(top=10.dp).fillMaxWidth()) { Text("Забрать +750 кр.") }
             else Text("Сегодня получено +750 кр.",Modifier.padding(top=12.dp),color=gold)
         }
+        GraphicsPanel(graphics)
         Text("Статистика",fontSize=21.sp,color=foreground,fontWeight=Bold)
         Column(Modifier.fillMaxWidth().background(panel,round).padding(16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {

@@ -40,6 +40,7 @@ private fun Modifier.casePanel(tint: Color) = clip(round)
 @Composable
 private fun OpenButton(index: Int, balance: Long, open: (Int,Int) -> Unit) {
     val c = cases[index]
+    val cue=LocalCue.current
     val tint = Color(c.tint)
     var count by remember(index) { mutableIntStateOf(1) }
     val cost = c.cost * count
@@ -50,7 +51,7 @@ private fun OpenButton(index: Int, balance: Long, open: (Int,Int) -> Unit) {
             Box(Modifier.weight(1f).height(44.dp).clip(round)
                 .background(if(active) tint.copy(.18f) else bg.copy(.55f))
                 .border(1.dp, if(active) tint else muted.copy(.2f), round)
-                .clickable { count = number }, contentAlignment=Alignment.Center) {
+                .clickable { if(count!=number) cue(6); count = number }, contentAlignment=Alignment.Center) {
                 Text("×$number",color=if(active) tint else muted,fontWeight=Bold)
             }
         }
@@ -69,7 +70,7 @@ internal fun ColumnScope.Storefront(discovered: Boolean, balance: Long, state: L
         verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(16.dp,6.dp,16.dp,20.dp)) {
         item { Text("Витрина",fontSize=28.sp,fontWeight=Bold) }
         item {
-            Column(Modifier.fillMaxWidth().casePanel(gold).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().casePanel(gold).ambience(true,hero=true).padding(14.dp)) {
                 Column(Modifier.fillMaxWidth().clickable { show(0) }) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text(c.name,Modifier.weight(1f),fontSize=26.sp,fontWeight=Bold)
@@ -265,9 +266,10 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                     if(!ready.value) drawContent()
                 },full=true)
                 if(use3D) {
+                    val graphics=LocalGraphics.current
                     val phase=if(item.finish==BLACK_SUN) eclipsePhase() else null
                     AndroidView(
-                        factory={ ctx -> StudioView(ctx,item,finishes[item.finish]) { ready.value=it } },
+                        factory={ ctx -> StudioView(ctx,item,finishes[item.finish],graphics) { ready.value=it } },
                         modifier=Modifier.matchParentSize(),
                         update={ it.move(Pose(turn,tilt,zoomed*reveal,shift.x,shift.y,phase?.value ?: 0f)) }
                     )
@@ -290,12 +292,12 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
     val g=item.grade
     val accent=gradeColor(g)
     val preview=item.serial==0L
-    val special=!preview && fresh && g>=2
+    val special=!preview && fresh
     val arrival=remember(item) { Animatable(if(special) 0f else 1f) }
     var use3D by remember { mutableStateOf(true) }
     var artOnly by remember(item) { mutableStateOf(false) }
-    LaunchedEffect(item) {
-        if(special) arrival.animateTo(1f,tween(1000,easing=LinearEasing))
+    MotionEffect(item) {
+        if(special) arrival.animateTo(1f,tween(revealLengths[g],easing=LinearEasing))
     }
     val t=arrival.value
     val flash=sin(PI*t).toFloat().coerceIn(0f,1f)
@@ -303,7 +305,7 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
         Surface(Modifier.fillMaxSize(),color=bg,contentColor=foreground) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 listOf(accent.copy(.16f),bg,panel)))) {
-                if(special) {
+                if(special && g>=2) {
                     Image(painterResource(finishes[item.finish]),null,Modifier.fillMaxSize()
                         .graphicsLayer { alpha=.05f+flash*.33f; scaleX=1.2f-.2f*t; scaleY=scaleX },
                         contentScale=ContentScale.Crop)
@@ -322,9 +324,9 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                         GradeLabel(g,16.sp,Modifier.background(accent.copy(.12f),CircleShape)
                             .padding(horizontal=14.dp,vertical=5.dp))
                         if(g==SECRET && special) EclipseBanner()
-                        Box(Modifier.fillMaxWidth().background(Brush.radialGradient(
+                        Box(Modifier.fillMaxWidth().arrival(g,t).radiance(g,t).background(Brush.radialGradient(
                             listOf(accent.copy(.22f+flash*.42f),Color.Transparent)))) {
-                            ZoomView(item,1f-.5f*(1-t).pow(4)+.09f*flash,artOnly,use3D,{artOnly=it})
+                            ZoomView(item,1f,artOnly,use3D,{artOnly=it})
                         }
                         Text(if(g==SECRET) "АК-47 | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
                         Text("${cases[item.box].name}  ·  № ${item.finish+1}",color=muted)

@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.TextureView
+import android.view.Choreographer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -19,6 +20,7 @@ internal data class Pose(val yaw: Float=5f, val pitch: Float=-9f, val zoom: Floa
 
 // A TextureView clips with the scrollable dialog. Draw only when the camera moves.
 internal class StudioView(context: Context, private val item: Item, private val paint: Int,
+                          private val graphics: Graphics=Graphics(),
                           private val ready: (Boolean)->Unit) :
     TextureView(context), TextureView.SurfaceTextureListener {
     init { isOpaque=false; surfaceTextureListener=this }
@@ -43,7 +45,18 @@ internal class StudioView(context: Context, private val item: Item, private val 
         pose=next
         requestFrame()
     }
+    private val gate=FrameGate(graphics.fps)
+    private var scheduled=false
+    private val frame=Choreographer.FrameCallback { now ->
+        scheduled=false
+        if(gate.accept(now)) renderLatest() else requestFrame()
+    }
     private fun requestFrame() {
+        if(scheduled || renderer==null) return
+        scheduled=true
+        Choreographer.getInstance().postFrameCallback(frame)
+    }
+    private fun renderLatest() {
         val gl=renderer ?: return
         val handler=worker ?: return
         val width=w
@@ -62,7 +75,7 @@ internal class StudioView(context: Context, private val item: Item, private val 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture,width: Int,height: Int) {
         if(unavailable) return
         worker=Handler(HandlerThread("FORMA Studio").apply { start() }.looper)
-        renderer=StudioRenderer(surface,resources,item,paint)
+        renderer=StudioRenderer(surface,resources,item,paint,graphics.sample)
         onSurfaceTextureSizeChanged(surface,width,height)
     }
     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture,width: Int,height: Int) {
@@ -80,6 +93,8 @@ internal class StudioView(context: Context, private val item: Item, private val 
             shown=false
             ready(false)
         }
+        Choreographer.getInstance().removeFrameCallback(frame)
+        scheduled=false
         lastLoss=now
         val gl=renderer
         renderer=null
@@ -95,7 +110,7 @@ internal class StudioView(context: Context, private val item: Item, private val 
     }
 }
 
-private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val item: Item,val paint: Int) {
+private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val item: Item,val paint: Int,val sample: Int) {
     private var display=EGL_NO_DISPLAY
     private var window=EGL_NO_SURFACE
     private var context=EGL_NO_CONTEXT
@@ -157,7 +172,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         val textures=IntArray(2)
         glGenTextures(2,textures,0)
         listOf(paint,R.drawable.scuffs).forEachIndexed { index,id ->
-            val bitmap=BitmapFactory.decodeResource(res,id)
+            val bitmap=BitmapFactory.decodeResource(res,id,BitmapFactory.Options().apply { inSampleSize=sample })
             glActiveTexture(GL_TEXTURE0+index)
             glBindTexture(GL_TEXTURE_2D,textures[index])
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR)
