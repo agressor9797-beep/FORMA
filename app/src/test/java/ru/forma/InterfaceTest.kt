@@ -61,8 +61,24 @@ class InterfaceTest {
         }
         checkLight("Бархан")
         checkLight("Содержимое")
+        ui.onNodeWithText("Содержимое").performClick()
         checkLight("Песчаник")
         ui.onNodeWithText("Песчаник").performScrollTo().performClick()
         checkLight("Шанс выпадения 48 %")
+    }
+
+    @Test fun galleryAndZoom() {
+        ui.onNodeWithText("Глубина").performClick()
+        ui.onNodeWithText("Отлив").performClick()
+        ui.onNodeWithText("+").performClick()
+        ui.onNodeWithText("1,5×").assertExists()
+        ui.onNodeWithText("1,5×").performClick()
+        ui.onNodeWithText("1,0×").assertExists()
+        ui.onNodeWithText("Рисунок").performClick()
+        ui.onNodeWithContentDescription("Рисунок скина").assertExists()
+        ui.onNodeWithText("Скин").performClick()
+        ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
+        ui.onNodeWithContentDescription("К витрине").performClick()
+        ui.onNodeWithText("Витрина").assertExists()
     }
 }

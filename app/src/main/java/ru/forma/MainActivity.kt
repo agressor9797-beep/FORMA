@@ -5,17 +5,13 @@ import android.media.SoundPool
 import android.media.AudioAttributes
 import java.util.Calendar
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -26,24 +22,18 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.window.Dialog
-import kotlinx.coroutines.launch
-import kotlin.random.Random
-import java.util.Locale
 
-private val bg = Color(0xff0e1117)
-private val panel = Color(0xff1a1f28)
-private val foreground = Color(0xfff5f7fc)
-private val muted = Color(0xffc7cfdd)
-private val disabledSurface = Color(0xff293240)
-private val gold = Color(0xffffb56d)
-private val round = RoundedCornerShape(18.dp)
-private val rarity = listOf(0xffc0cedf,0xff7be5c2,0xff8fc3ff,0xffd0adff,0xffffa1ad,0xffffcf73).map { Color(it) }
-private val crates = listOf(R.drawable.box0,R.drawable.box1,R.drawable.box2,R.drawable.box3,R.drawable.box4,R.drawable.box5,R.drawable.box6)
-private val art = listOf(
+internal val bg = Color(0xff0e1117)
+internal val panel = Color(0xff1a1f28)
+internal val foreground = Color(0xfff5f7fc)
+internal val muted = Color(0xffc7cfdd)
+internal val disabledSurface = Color(0xff293240)
+internal val gold = Color(0xffffb56d)
+internal val round = RoundedCornerShape(18.dp)
+internal val rarity = listOf(0xffc0cedf,0xff7be5c2,0xff8fc3ff,0xffd0adff,0xffffa1ad,0xffffcf73).map { Color(it) }
+internal val crates = listOf(R.drawable.box0,R.drawable.box1,R.drawable.box2,R.drawable.box3,R.drawable.box4,R.drawable.box5,R.drawable.box6)
+internal val art = listOf(
     listOf(R.drawable.skin00,R.drawable.skin01,R.drawable.skin02,R.drawable.skin03,R.drawable.skin04,R.drawable.skin05),
     listOf(R.drawable.skin10,R.drawable.skin11,R.drawable.skin12,R.drawable.skin13,R.drawable.skin14,R.drawable.skin15),
     listOf(R.drawable.skin20,R.drawable.skin21,R.drawable.skin22,R.drawable.skin23,R.drawable.skin24,R.drawable.skin25),
@@ -52,7 +42,7 @@ private val art = listOf(
     listOf(R.drawable.skin50,R.drawable.skin51,R.drawable.skin52,R.drawable.skin53,R.drawable.skin54,R.drawable.skin55),
     listOf(R.drawable.skin60,R.drawable.skin61,R.drawable.skin62,R.drawable.skin63,R.drawable.skin64,R.drawable.skin65),
 )
-private fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."
+internal fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,7 +74,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun actionColors(tint: Color) = ButtonDefaults.buttonColors(
+internal fun actionColors(tint: Color) = ButtonDefaults.buttonColors(
     containerColor=tint, contentColor=bg,
     disabledContainerColor=disabledSurface, disabledContentColor=muted
 )
@@ -98,12 +88,22 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
     }
     var spinning by remember { mutableStateOf<Item?>(null) }
     var selected by remember { mutableStateOf<Item?>(null) }
-    val pager = rememberPagerState { cases.size }
-    val scope = rememberCoroutineScope()
-    val index = pager.currentPage
-    val box = cases[index]
-    val tint = Color(box.tint)
-    BackHandler(tab!=0 || spinning != null) { if(spinning == null) tab = 0 }
+    var detail by remember { mutableStateOf<Int?>(null) }
+    val storefront = rememberLazyGridState()
+    fun openCase(index: Int) {
+        if (spinning != null || selected != null) return
+        val next = game.open(index)
+        if (next !== game) {
+            play(0)
+            save(next)
+            spinning = next.items.first()
+        }
+    }
+    BackHandler(tab!=0 || spinning!=null || detail!=null) {
+        if (spinning==null) {
+            if (tab!=0) tab=0 else detail=null
+        }
+    }
     Column(Modifier.fillMaxSize().background(bg).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically) {
@@ -145,61 +145,16 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
             Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center,Alignment.CenterHorizontally) {
                 Text("Открываем «${cases[won.box].name}»",fontSize=22.sp,color=foreground,fontWeight=Bold)
                 Wheel(won) { play(if(won.grade>=3) 2 else 1); selected=won; spinning=null }
-                Text("Скин сохранится в инвентаре",color=muted)
+                Text("Скин сохранён в инвентаре",color=muted)
             }
-        } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                horizontalAlignment=Alignment.CenterHorizontally) {
-            HorizontalPager(pager,Modifier.fillMaxWidth()) { page ->
-                val c = cases[page]
-                val color = Color(c.tint)
-                Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally) {
-                    Box(Modifier.fillMaxWidth().height(205.dp).background(
-                        Brush.radialGradient(listOf(color.copy(.26f),Color.Transparent),radius=with(LocalDensity.current) { 225.dp.toPx() })),
-                        contentAlignment=Alignment.Center) {
-                        Image(painterResource(crates[page]),c.name,Modifier.fillMaxHeight(.96f).padding(horizontal=14.dp))
-                    }
-                    Text(c.name,color=foreground,fontWeight=Bold,fontSize=30.sp)
-                }
-            }
-            val carousel = rememberLazyListState()
-            LaunchedEffect(index) {
-                val visible = carousel.layoutInfo.visibleItemsInfo
-                if(visible.isNotEmpty() && (index<=visible.first().index || index>=visible.last().index))
-                    carousel.animateScrollToItem((index-2).coerceAtLeast(0))
-            }
-            LazyRow(Modifier.padding(vertical=12.dp),state=carousel,contentPadding=PaddingValues(horizontal=10.dp)) {
-                items(cases.size) { p ->
-                    Box(Modifier.padding(horizontal=3.dp).size(50.dp,48.dp).clip(RoundedCornerShape(12.dp)).background(if(p==index)tint.copy(.15f) else panel).clickable(onClickLabel=cases[p].name) {
-                        scope.launch { pager.animateScrollToPage(p) }
-                    },contentAlignment=Alignment.Center) {
-                        Image(painterResource(crates[p]),cases[p].name, Modifier.size(45.dp))
-                        if(p==index) Box(Modifier.align(Alignment.BottomCenter).size(26.dp,3.dp).background(tint,CircleShape))
-                    }
-                }
-            }
-            Button({
-                val next = game.open(index)
-                if(next !== game) { play(0); save(next); spinning=next.items.first() }
-            },Modifier.fillMaxWidth().padding(horizontal=18.dp).heightIn(min=56.dp),
-                enabled=game.balance>=box.cost && !pager.isScrollInProgress,
-                colors=actionColors(tint),shape=round) {
-                Text(if(game.balance>=box.cost) "Открыть   ·   ${credits(box.cost)}"
-                     else "Не хватает ${credits(box.cost-game.balance)}",fontWeight=Bold,fontSize=17.sp)
-            }
-            Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("Содержимое",fontSize=20.sp,color=foreground,fontWeight=Bold)
-                Spacer(Modifier.weight(1f))
-                Text("Шанс выпадения",color=muted,fontSize=13.sp)
-            }
-            for(row in 0..2) Row(Modifier.padding(horizontal=16.dp).padding(bottom=10.dp),
-                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                for(g in row*2..row*2+1) Tile(Item(0,index,g,0),"${odds[g]} %",
-                    Modifier.weight(1f).clickable { selected=Item(0,index,g,0) })
-            }
+        } else if (detail == null) {
+            Storefront(game.balance, storefront, { detail=it }, ::openCase)
+        } else {
+            CaseContents(detail!!, game.balance, { detail=null }, ::openCase) { selected=it }
         }
         NavigationBar(containerColor=panel,windowInsets=WindowInsets(0)) {
             listOf("Кейсы","Инвентарь","Контракт","Профиль").forEachIndexed { n,label ->
-                NavigationBarItem(tab==n,{ tab=n },
+                NavigationBarItem(tab==n,{ if (n==0) detail=null; tab=n },
                     icon={
                         Box {
                             Icon(listOf(Icons.Default.Home,Icons.AutoMirrored.Filled.List,
@@ -217,75 +172,6 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         Inspect(item,tab!=1,{selected=null}) {
             save(game.sell(item.serial))
             selected=null
-        }
-    }
-}
-
-@Composable
-private fun Tile(item: Item, tag: String, modifier: Modifier = Modifier) {
-    val g = item.grade
-    val accent = rarity[g]
-    Column(modifier.clip(round).border(1.dp,accent.copy(.26f),round).background(panel)
-        .background(Brush.verticalGradient(listOf(accent.copy(.18f),Color.Transparent)))
-        .padding(12.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).background(accent,CircleShape))
-            Spacer(Modifier.weight(1f))
-            Text(tag,color=accent,fontSize=13.sp,fontWeight=Bold)
-        }
-        Image(painterResource(art[item.box][g]),null,Modifier.fillMaxWidth().height(74.dp))
-        Text(models[g],color=muted,fontSize=12.sp)
-        Text(item.skin,color=foreground,fontWeight=Bold,fontSize=15.sp,minLines=2,maxLines=2,overflow=TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun Wheel(won: Item, finish: () -> Unit) {
-    val progress = remember { Animatable(0f) }
-    val strip = remember { List(31) { if(it==27) won else won.copy(grade=gradeAt(Random.nextInt(100))) } }
-    val callback by rememberUpdatedState(finish)
-    LaunchedEffect(won.serial) {
-        progress.animateTo(1f,tween(4400,easing=CubicBezierEasing(.14f,.55f,.19f,1f)))
-        kotlinx.coroutines.delay(300)
-        callback()
-    }
-    Box(Modifier.fillMaxWidth().padding(vertical=32.dp).clipToBounds(),contentAlignment=Alignment.Center) {
-        strip.forEachIndexed { i,item ->
-            Tile(item,grades[item.grade],Modifier.width(156.dp).graphicsLayer {
-                translationX = (i-3-progress.value*24)*166.dp.toPx()
-            })
-        }
-        Box(Modifier.align(Alignment.TopCenter).size(5.dp,25.dp).background(gold,CircleShape))
-        Box(Modifier.align(Alignment.BottomCenter).size(5.dp,25.dp).background(gold,CircleShape))
-    }
-}
-
-@Composable
-private fun Inspect(item: Item, fresh: Boolean, close: () -> Unit, sell: () -> Unit) {
-    val g = item.grade
-    val accent = rarity[g]
-    val preview = item.serial==0L
-    Dialog(onDismissRequest=close) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(panel)
-            .background(Brush.verticalGradient(listOf(accent.copy(.18f),Color.Transparent)))
-            .verticalScroll(rememberScrollState()).padding(20.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text(when { preview -> "Осмотр"; fresh -> "Ваш выигрыш"; else -> "Предмет №${item.serial}" },color=muted)
-            Text(grades[g],color=accent,fontWeight=Bold)
-            Image(painterResource(art[item.box][g]),item.skin,Modifier.fillMaxWidth().height(145.dp))
-            Text(item.skin,fontSize=23.sp,color=foreground,fontWeight=Bold)
-            Text("${models[g]}  ·  ${cases[item.box].name}",color=muted)
-            if(preview) {
-                Text("Шанс выпадения ${odds[g]} %",color=foreground)
-                Text("${credits(item.copy(wear=1000).price)} — ${credits(item.price)}",color=gold)
-            } else {
-                Text(item.condition+" · "+String.format(Locale("ru"),"%.3f",item.wear/1000f),color=foreground)
-                LinearProgressIndicator(progress={item.wear/1000f},Modifier.fillMaxWidth(),color=accent)
-                Button(sell,colors=ButtonDefaults.buttonColors(contentColor=bg),modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
-                    Text("Продать за ${credits(item.price)}",fontWeight=Bold)
-                }
-            }
-            TextButton(close,Modifier.fillMaxWidth()) { Text(if(fresh && !preview)"Оставить в инвентаре" else "Закрыть") }
         }
     }
 }

@@ -1,28 +1,51 @@
 exec(open('art/cases.py').read().split('for sign in')[0])
 for o in list(s.objects):
  if o.type=='MESH':b.data.objects.remove(o,do_unlink=True)
-s.render.resolution_x=720
-s.render.resolution_y=320
+s.render.resolution_x=1260
+s.render.resolution_y=560
 s.cycles.samples=6
+s.render.image_settings.file_format='WEBP'
+s.render.image_settings.color_mode='RGBA'
+s.render.image_settings.quality=96
+s.view_settings.look='AgX - Medium High Contrast'
 s.camera.location=(2,-12,2.1);aim(s.camera)
 colors=[(1,.31,.022),(.03,.31,.77),(.034,.38,.21),(.74,.047,.016),(.34,.085,.64),(.71,.79,.91),(.94,.15,.37)]
 dark=mat((.047,.057,.075),.65)
 metal=mat((.095,.12,.165),.84)
-tree=paint.node_tree
-nodes=tree.nodes
-wave=nodes.new("ShaderNodeTexWave")
-wave.bands_direction='DIAGONAL'
-ramp=nodes.new("ShaderNodeValToRGB")
-ramp.color_ramp.interpolation='CONSTANT'
-el=ramp.color_ramp.elements
-el[0].color=(.02,.024,.035,1)
-el[1].position=.9
-el[1].color=(.81,.68,.46,1)
-base=el.new(.14)
-highlight=el.new(.7)
-tree.links.new(wave.outputs[0],ramp.inputs[0])
-tree.links.new(ramp.outputs[0],nodes.get("Principled BSDF").inputs['Base Color'])
-for g in range(6):
+def surface(name):
+ if name.isdigit(): return b.data.images.load(os.path.abspath('app/src/main/res/drawable-nodpi/finish'+name+'.jpg'),check_existing=True)
+ return b.data.images.load(os.path.abspath('art/surfaces/'+name+'.jpg'),check_existing=True)
+
+def print_layer(material, name, strength):
+ tree=material.node_tree
+ nodes=tree.nodes
+ connect=tree.links.new
+ shader=nodes.get('Principled BSDF')
+ texture=nodes.new('ShaderNodeTexImage')
+ texture.image=surface(name)
+ coord=nodes.new('ShaderNodeTexCoord')
+ mapping=nodes.new('ShaderNodeMapping')
+ connect(coord.outputs['Window'],mapping.inputs['Vector'])
+ connect(mapping.outputs['Vector'],texture.inputs['Vector'])
+ tint=nodes.new('ShaderNodeMixRGB')
+ tint.inputs[0].default_value=strength
+ connect(texture.outputs[0],tint.inputs[1])
+ connect(tint.outputs[0],shader.inputs['Base Color'])
+ bump=nodes.new('ShaderNodeBump')
+ bump.inputs['Strength'].default_value=.24
+ bump.inputs['Distance'].default_value=.012
+ connect(texture.outputs[0],bump.inputs['Height'])
+ connect(bump.outputs[0],shader.inputs['Normal'])
+ return texture,mapping,tint,shader
+
+texture,mapping,tint,shader=print_layer(paint,'00',0)
+tint.blend_type='OVERLAY'
+for material,name,amount in [(metal,'metal',.62),(dark,'wear',.85)]:
+ tex,uv,mix,bsdf=print_layer(material,name,amount)
+ uv.inputs['Scale'].default_value=(1.8,.8,1)
+ mix.inputs[2].default_value=(.014,.018,.024,1)
+
+for g in [5,2,4,0,3,1]:
   for o in list(s.objects):
    if o.type=='MESH':b.data.objects.remove(o,do_unlink=True)
   s.camera.data.ortho_scale=[7.55,10.55,8.95,9.85,9.4,10.7][g]
@@ -104,11 +127,19 @@ for g in range(6):
   for j in range(5):
    obj((300+10*j-off)/100,-.252,.28,.036,.08,.23,ink,.009).rotation_euler.y=.25
   for i,c in enumerate(colors):
-   base.color=(*c,1)
-   highlight.color=(*(v*.32 for v in c),1)
-   wave.inputs['Scale'].default_value=.7+.11*g
-   wave.inputs['Distortion'].default_value=[1,6,12,3,0,2,8][i]
-   wave.inputs['Detail Scale'].default_value=.5+g*.15
-   wave.inputs['Phase Offset'].default_value=g*2
-   s.render.filepath=os.path.abspath('app/src/main/res/drawable-nodpi/skin%d%d.png'%(i,g))
+   texture.image=surface(str(i)+str(g))
+   tint.inputs[0].default_value=[.62,.55,.06,0,0,0][g]
+   tint.inputs[2].default_value=(*c,1)
+   if i==4 and g<2:
+    tint.inputs[0].default_value=.65
+    tint.blend_type='COLOR'
+   else: tint.blend_type='OVERLAY'
+   shader.inputs['Roughness'].default_value=.48-g*.044
+   shader.inputs['Metallic'].default_value=.19 if g>=2 else .48
+   # Frame the illustration across the painted surfaces in camera space.
+   sx=[1.6,1.3,1.7,1.26,1.25,1.20][g]
+   sy=[.72,.60,1.42,2.0,2.35,2.55][g]
+   mapping.inputs['Scale'].default_value=(sx,sy,1)
+   mapping.inputs['Location'].default_value=(.5-sx*[.5,.46,.54,.446,.473,.410][g],.5-sy*[.5,.5,.5,.564,.568,.554][g],0)
+   s.render.filepath=os.path.abspath('app/src/main/res/drawable-nodpi/skin%d%d.webp'%(i,g))
    b.ops.render.render(write_still=True)
