@@ -15,7 +15,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 internal data class Pose(val yaw: Float=5f, val pitch: Float=-9f, val zoom: Float=1f,
-                         val x: Float=0f, val y: Float=0f)
+                         val x: Float=0f, val y: Float=0f, val phase: Float=0f)
 
 // A TextureView clips with the scrollable dialog. Draw only when the camera moves.
 internal class StudioView(context: Context, private val item: Item, private val paint: Int,
@@ -172,8 +172,8 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glUniform1f(uniform("wear"),item.wear/1000f)
         val i=item.finish
         glUniform3f(uniform("material"),if(i in listOf(0,3,5,8)) 0f else 1f,
-            if(i in listOf(0,2,4,8,11,15)) 0f else 1f,if(i in listOf(18,23,24)) 3f else 2f)
-        glUniform1f(uniform("polish"),if(i in listOf(3,7,11,13,23,24)) .95f else if(i<10) .24f else .62f)
+            if(i in listOf(0,2,4,8,11,15)) 0f else 1f,if(i in listOf(18,23,24,BLACK_SUN)) 3f else 2f)
+        glUniform1f(uniform("polish"),if(i in listOf(3,7,11,13,23,24,BLACK_SUN)) .95f else if(i<10) .24f else .62f)
         check(glGetError()==GL_NO_ERROR)
     }
 
@@ -184,6 +184,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         Matrix.setRotateM(matrix,0,p.pitch,1f,0f,0f)
         Matrix.rotateM(matrix,0,p.yaw,0f,1f,0f)
+        glUniform1f(uniform("eclipse"),if(item.finish==BLACK_SUN) p.phase else -1f)
         glUniformMatrix4fv(uniform("rotation"),1,false,matrix,0)
         glUniform4f(uniform("framing"),p.zoom,p.zoom*w/h,p.x*2/w,-p.y*2/h)
         parts.forEach { part ->

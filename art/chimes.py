@@ -26,3 +26,17 @@ with wave.open('app/src/main/res/raw/tick.wav','wb') as f:
   ring=math.sin(math.tau*1560*t)*math.exp(-t*220)+.43*math.sin(math.tau*3260*t)*math.exp(-t*310)
   return int(13500*attack*(click+ring))
  f.writeframes(b''.join(struct.pack('<h',tick(i/sr)) for i in range(int(.035*sr))))
+
+# Black Sun: rising bass, glass harmonics and a fading octave echo.
+with wave.open('app/src/main/res/raw/eclipse.wav','wb') as f:
+ f.setparams((1,2,sr,0,'NONE','NONE'))
+ def eclipse(t):
+  bass=math.sin(math.tau*(55*t+4*(1-math.exp(-22*t))))*math.exp(-t*3)
+  result=bass*.86
+  for start,hz in [(0,220),(.09,329.63),(.18,440),(.29,659.26),(.43,987.77),(.62,1318.51),(.77,1760)]:
+   u=t-start
+   if u<0:continue
+   phase=math.tau*u*hz
+   result+=(math.sin(phase)+.29*math.sin(phase*2.004)+.12*math.sin(phase*3.98))*min(1,u*115)*math.exp(-u*2.8)*.41
+  return int(24500*math.tanh(result)*min(1,(2.6-t)*4))
+ f.writeframes(b''.join(struct.pack('<h',eclipse(i/sr)) for i in range(int(2.6*sr))))

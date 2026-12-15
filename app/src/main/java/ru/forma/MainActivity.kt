@@ -33,14 +33,14 @@ internal val muted = Color(0xffc7cfdd)
 internal val disabledSurface = Color(0xff293240)
 internal val gold = Color(0xffffb56d)
 internal val round = RoundedCornerShape(18.dp)
-internal val rarity = listOf(0xff619bff,0xffbb87ff,0xffff78cc,0xffff6868,0xffffc64b).map { Color(it) }
+internal val rarity = listOf(0xff619bff,0xffbb87ff,0xffff78cc,0xffff6868,0xffffc64b,0xffffeca7).map { Color(it) }
 internal val crates = listOf(R.drawable.case47)
 internal val art = listOf(
     R.drawable.ak0, R.drawable.ak1, R.drawable.ak2, R.drawable.ak3, R.drawable.ak4,
     R.drawable.ak5, R.drawable.ak6, R.drawable.ak7, R.drawable.ak8, R.drawable.ak9,
     R.drawable.ak10, R.drawable.ak11, R.drawable.ak12, R.drawable.ak13, R.drawable.ak14,
     R.drawable.ak15, R.drawable.ak16, R.drawable.ak17, R.drawable.ak18, R.drawable.ak19,
-    R.drawable.ak20, R.drawable.ak21, R.drawable.ak22, R.drawable.ak23, R.drawable.ak24
+    R.drawable.ak20, R.drawable.ak21, R.drawable.ak22, R.drawable.ak23, R.drawable.ak24, R.drawable.ak25
 )
 
 internal fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."
@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
         }
         val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()).build()
-        val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare,R.raw.tick).map { pool.load(this,it,1) }
+        val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare,R.raw.tick,R.raw.eclipse).map { pool.load(this,it,1) }
         setContent {
             DisposableEffect(Unit) { onDispose { pool.release() } }
             MaterialTheme(colorScheme = darkColorScheme(
@@ -116,7 +116,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         val drops = spinning ?: return
         spinning = null
         val best = drops.maxOf { it.grade }
-        play(if (best >= 2) 2 else 1)
+        play(if(best==SECRET) 4 else if (best >= 2) 2 else 1)
         if (best >= 1) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (drops.size == 1) selected = drops.first() else results = drops
     }
@@ -187,9 +187,9 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         } else if (results!=null) {
             BatchResults(results!!, game, { selected=it }, ::openCase, { results=null })
         } else if (detail == null) {
-            Storefront(game.balance, storefront, { detail=it }, ::openCase)
+            Storefront(game.discovered,game.balance, storefront, { detail=it }, ::openCase)
         } else {
-            CaseContents(detail!!, game.balance, { detail=null }, ::openCase) { selected=it }
+            CaseContents(game.discovered,detail!!, game.balance, { detail=null }, ::openCase) { selected=it }
         }
         NavigationBar(containerColor=panel,windowInsets=WindowInsets(0)) {
             listOf("Кейсы","Инвентарь","Контракт","Профиль").forEachIndexed { n,label ->
@@ -277,10 +277,10 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val chosen = game.items.filter { it.serial in ids }
     val grade = chosen.firstOrNull()?.grade
-    val pool = game.items.filter { it.grade<grades.lastIndex && (grade==null || grade==it.grade) }
+    val pool = game.items.filter { it.grade<EXCLUSIVE && (grade==null || grade==it.grade) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=16.dp)) {
         Text("Контракт · ${ids.size}/$INPUTS",Modifier.padding(vertical=10.dp),fontSize=24.sp,color=foreground,fontWeight=Bold)
-        Text("Выберите 5 скинов одной редкости. Взамен получите один на уровень выше. Эксклюзивные скины не участвуют.",
+        Text("Выберите 5 скинов одной редкости. Взамен получите один на уровень выше. Эксклюзивные и секретные скины не участвуют.",
             color=muted,fontSize=14.sp,lineHeight=19.sp)
         if(pool.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
             Text("Нет подходящих скинов",color=muted)

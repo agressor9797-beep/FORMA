@@ -7,10 +7,10 @@ import org.junit.Test
 class GameTest {
     @Test fun catalogAndOdds() {
         assertEquals(1,cases.size)
-        assertEquals(25,cases.single().finishes.map { it.name }.distinct().size)
-        assertEquals(listOf(10,6,4,3,2),ranges.map { it.count() })
-        assertEquals((0..24).toList(),ranges.flatMap { it.toList() })
-        assertEquals(listOf(7992,1600,320,80,8),odds)
+        assertEquals(26,cases.single().finishes.map { it.name }.distinct().size)
+        assertEquals(listOf(10,6,4,3,2,1),ranges.map { it.count() })
+        assertEquals((0..25).toList(),ranges.flatMap { it.toList() })
+        assertEquals(listOf(7991,1600,320,80,8,1),odds)
         val tickets = (0..9999).map(::gradeAt)
         assertEquals(odds,odds.indices.map { grade -> tickets.count { it==grade } })
     }
@@ -129,5 +129,25 @@ class GameTest {
         }
         val game=Game()
         for (n in listOf(-1,0,2,4,6)) assertSame(game,game.openBatch(0,n))
+    }
+
+    @Test fun secretTicketAndPermanentDiscovery() {
+        val finalTicket=object : Random() {
+            override fun nextBits(bitCount: Int)=0
+            override fun nextInt(until: Int)=if(until==10000) 9999 else 0
+        }
+        assertEquals(EXCLUSIVE,gradeAt(9998))
+        assertEquals(SECRET,gradeAt(9999))
+        val old=Game.decode("5000,50,0,0,0,0,0,4,1,0,0")
+        assertFalse(old.discovered)
+        val reward=old.open(0,finalTicket)
+        assertEquals("Чёрное солнце",reward.items.single().skin)
+        assertEquals(SECRET,reward.items.single().grade)
+        val sold=Game.decode(reward.sell(51).encode())
+        assertTrue(sold.discovered)
+        assertTrue(sold.items.isEmpty())
+        val batch=Game().openBatch(0,5,finalTicket)
+        assertTrue(batch.items.all { it.finish==BLACK_SUN })
+        assertSame(batch,batch.trade(batch.items.map { it.serial }.toSet()))
     }
 }

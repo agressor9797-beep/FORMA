@@ -64,7 +64,7 @@ class InterfaceTest {
         ui.onNodeWithText("Содержимое").performClick()
         checkLight("Орех")
         ui.onNodeWithText("Орех").performScrollTo().performClick()
-        checkLight("Шанс выпадения 7,992 %")
+        checkLight("Шанс выпадения 7,991 %")
     }
 
     @Test fun galleryAndZoom() {
@@ -181,5 +181,25 @@ class InterfaceTest {
             }
             org.junit.Assert.assertEquals(listOf(true,false,true,false),changes)
         }
+    }
+
+    @Test fun secretHiddenThenInspectable() {
+        ui.onNodeWithText("Содержимое").performClick()
+        ui.onNode(hasScrollToIndexAction()).performScrollToIndex(32)
+        ui.onNodeWithText("???").assertIsDisplayed()
+        ui.onNodeWithText("Чёрное солнце",substring=true).assertDoesNotExist()
+        ui.activity.getSharedPreferences("forma",0).edit().putString("game",
+            Game(opened=1,best=SECRET,items=listOf(Item(1,0,BLACK_SUN,350))).encode()).commit()
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Чёрное солнце").performClick()
+        ui.onNodeWithText("АК-47 | Чёрное солнце").assertExists()
+        ui.onNodeWithText("В 2D").performClick()
+        ui.onNodeWithText("Продать за",substring=true).performClick()
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithText("Содержимое").performClick()
+        ui.onNode(hasScrollToIndexAction()).performScrollToIndex(32)
+        ui.onNodeWithText("Чёрное солнце").performClick()
+        ui.onNodeWithText("Шанс выпадения 0,01 %").assertExists()
     }
 }

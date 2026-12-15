@@ -63,7 +63,7 @@ private fun OpenButton(index: Int, balance: Long, open: (Int,Int) -> Unit) {
 }
 
 @Composable
-internal fun ColumnScope.Storefront(balance: Long, state: LazyGridState, show: (Int)->Unit, open: (Int,Int)->Unit) {
+internal fun ColumnScope.Storefront(discovered: Boolean, balance: Long, state: LazyGridState, show: (Int)->Unit, open: (Int,Int)->Unit) {
     val c = cases.first()
     LazyVerticalGrid(GridCells.Fixed(1),Modifier.weight(1f),state=state,
         verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(16.dp,6.dp,16.dp,20.dp)) {
@@ -73,7 +73,7 @@ internal fun ColumnScope.Storefront(balance: Long, state: LazyGridState, show: (
                 Column(Modifier.fillMaxWidth().clickable { show(0) }) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text(c.name,Modifier.weight(1f),fontSize=26.sp,fontWeight=Bold)
-                        Text("25 скинов  →",color=gold,fontWeight=Bold)
+                        Text("26 скинов  →",color=gold,fontWeight=Bold)
                     }
                     Image(painterResource(crates[0]),null,Modifier.fillMaxWidth().height(192.dp))
                 }
@@ -89,10 +89,11 @@ internal fun ColumnScope.Storefront(balance: Long, state: LazyGridState, show: (
             }
         }
         items(grades.size) { g ->
-            Row(Modifier.fillMaxWidth().casePanel(rarity[g]).clickable { show(0) }
+            Row(Modifier.fillMaxWidth().casePanel(gradeColor(g)).prism(g).clickable { show(0) }
                 .padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
-                Skin(Item(0,0,ranges[g].last,0),Modifier.size(92.dp,42.dp))
-                Text(grades[g],Modifier.weight(1f).padding(start=10.dp),color=rarity[g],fontWeight=Bold,fontSize=14.sp)
+                if(g==SECRET && !discovered) Mystery(Modifier.size(92.dp,42.dp))
+                else Skin(Item(0,0,ranges[g].last,0),Modifier.size(92.dp,42.dp))
+                GradeLabel(g,14.sp,Modifier.weight(1f).padding(start=10.dp))
                 Text("${groupChance[g]} %",fontSize=14.sp)
             }
         }
@@ -100,14 +101,14 @@ internal fun ColumnScope.Storefront(balance: Long, state: LazyGridState, show: (
 }
 
 @Composable
-internal fun ColumnScope.CaseContents(index: Int, balance: Long, back: ()->Unit,
+internal fun ColumnScope.CaseContents(discovered: Boolean, index: Int, balance: Long, back: ()->Unit,
     open: (Int,Int)->Unit, inspect: (Item)->Unit) {
     val c=cases[index]
     Row(Modifier.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"К витрине") }
         Text(c.name,fontWeight=Bold,fontSize=24.sp)
         Spacer(Modifier.weight(1f))
-        Text("25 скинов",color=muted)
+        Text("26 скинов",color=muted)
     }
     LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),contentPadding=PaddingValues(16.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -115,19 +116,27 @@ internal fun ColumnScope.CaseContents(index: Int, balance: Long, back: ()->Unit,
         for(g in grades.indices) {
             item(span={GridItemSpan(2)}) {
                 Row(Modifier.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("${grades[g]} · ${ranges[g].count()}",Modifier.weight(1f),color=rarity[g],fontWeight=Bold)
+                    Text("${grades[g]} · ${ranges[g].count()}",Modifier.weight(1f),color=gradeColor(g),fontWeight=Bold)
                     Text("${groupChance[g]} %",color=muted)
                 }
             }
             items(ranges[g].count()) { offset ->
                 val item=Item(0,index,ranges[g].first+offset,0)
-                Tile(item,"${chance[g]} %",Modifier.fillMaxWidth().clickable { inspect(item) })
+                if(g==SECRET && !discovered) {
+                    Column(Modifier.fillMaxWidth().clip(round).background(panel).prism(g).padding(12.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text("0,01 %",color=gold)
+                        Mystery(Modifier.fillMaxWidth().height(80.dp))
+                        GradeLabel(g,14.sp)
+                        Text("Откроется после выпадения",color=muted,fontSize=12.sp)
+                    }
+                } else Tile(item,"${chance[g]} %",Modifier.fillMaxWidth().clickable { inspect(item) })
             }
         }
     }
 }
 
-private val previews=LruCache<Int,ImageBitmap>(25)
+private val previews=LruCache<Int,ImageBitmap>(26)
 @Composable
 private fun skinBitmap(item: Item, full: Boolean): ImageBitmap {
     val resources=LocalContext.current.resources
@@ -154,14 +163,15 @@ internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
             .7f+1.6f*wear,0f,0f,0f,-30f*(1f-wear)
         )))
     }
-    Image(bitmap,null,modifier.graphicsLayer {
-        compositingStrategy=if(mask!=null) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-    }.drawWithContent {
+    val wearLayer=remember { Paint() }
+    Image(bitmap,null,modifier.molten(item,bitmap).drawWithContent {
+        if(mask!=null) drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero,size),wearLayer)
         drawContent()
         if(mask!=null) {
             val bounds=IntSize(size.width.roundToInt(),size.height.roundToInt())
             drawImage(mask,dstSize=bounds,colorFilter=scratches,alpha=.43f*sqrt(wear),
                 blendMode=BlendMode.SrcAtop)
+            drawContext.canvas.restore()
         }
     },colorFilter=filter,contentScale=ContentScale.Fit,filterQuality=FilterQuality.Medium)
 }
@@ -169,10 +179,10 @@ internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
 @Composable
 internal fun Tile(item: Item, tag: String, modifier: Modifier = Modifier) {
     val g=item.grade
-    val accent=rarity[g]
+    val accent=gradeColor(g)
     Column(modifier.clip(round).background(panel)
         .background(Brush.linearGradient(listOf(accent.copy(.19f),Color.Transparent)))
-        .border(1.dp,accent.copy(.38f),round).padding(11.dp)) {
+        .border(1.dp,accent.copy(.38f),round).prism(g).padding(11.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                 repeat(g+1) { Box(Modifier.size(4.dp,10.dp).rotate(18f).background(accent,CircleShape)) }
@@ -182,7 +192,7 @@ internal fun Tile(item: Item, tag: String, modifier: Modifier = Modifier) {
         Skin(item,Modifier.fillMaxWidth().height(78.dp))
         Text(cases[item.box].name,color=muted,fontSize=12.sp)
         Text(item.skin,color=foreground,fontWeight=Bold,fontSize=15.sp,minLines=2,maxLines=2,overflow=TextOverflow.Ellipsis)
-        Text(grades[g],color=accent,fontSize=12.sp,fontWeight=Bold)
+        GradeLabel(g,12.sp)
     }
 }
 
@@ -191,7 +201,7 @@ private val finishes = listOf(
     R.drawable.p5, R.drawable.p6, R.drawable.p7, R.drawable.p8, R.drawable.p9,
     R.drawable.p10, R.drawable.p11, R.drawable.p12, R.drawable.p13, R.drawable.p14,
     R.drawable.p15, R.drawable.p16, R.drawable.p17, R.drawable.p18, R.drawable.p19,
-    R.drawable.p20, R.drawable.p21, R.drawable.p22, R.drawable.p23, R.drawable.p24
+    R.drawable.p20, R.drawable.p21, R.drawable.p22, R.drawable.p23, R.drawable.p24, R.drawable.p25
 )
 
 @Composable
@@ -255,10 +265,11 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                     if(!ready.value) drawContent()
                 },full=true)
                 if(use3D) {
+                    val phase=if(item.finish==BLACK_SUN) eclipsePhase() else null
                     AndroidView(
                         factory={ ctx -> StudioView(ctx,item,finishes[item.finish]) { ready.value=it } },
                         modifier=Modifier.matchParentSize(),
-                        update={ it.move(Pose(turn,tilt,zoomed*reveal,shift.x,shift.y)) }
+                        update={ it.move(Pose(turn,tilt,zoomed*reveal,shift.x,shift.y,phase?.value ?: 0f)) }
                     )
                 }
             }
@@ -277,7 +288,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
 @Composable
 internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: (() -> Unit)?, balance: Long, sell: ()->Unit) {
     val g=item.grade
-    val accent=rarity[g]
+    val accent=gradeColor(g)
     val preview=item.serial==0L
     val special=!preview && fresh && g>=2
     val arrival=remember(item) { Animatable(if(special) 0f else 1f) }
@@ -308,13 +319,14 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                     }
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text(grades[g],Modifier.background(accent.copy(.12f),CircleShape)
-                            .padding(horizontal=14.dp,vertical=5.dp),color=accent,fontWeight=Bold)
+                        GradeLabel(g,16.sp,Modifier.background(accent.copy(.12f),CircleShape)
+                            .padding(horizontal=14.dp,vertical=5.dp))
+                        if(g==SECRET && special) EclipseBanner()
                         Box(Modifier.fillMaxWidth().background(Brush.radialGradient(
                             listOf(accent.copy(.22f+flash*.42f),Color.Transparent)))) {
                             ZoomView(item,1f-.5f*(1-t).pow(4)+.09f*flash,artOnly,use3D,{artOnly=it})
                         }
-                        Text(item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
+                        Text(if(g==SECRET) "АК-47 | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
                         Text("${cases[item.box].name}  ·  № ${item.finish+1}",color=muted)
                         if(preview) {
                             Text("Шанс выпадения ${chance[g]} %",color=foreground)

@@ -58,10 +58,10 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
         drops.forEach { won ->
             val strip = remember(won.serial) {
                 List(travel+2*side+1) { i ->
-                    if (i == travel+side) won else Item(0,won.box,drawFinish(Random.Default),0)
+                    if (i == travel+side) won else Item(0,won.box,ranges[gradeAt(Random.nextInt(9999))].random(),0)
                 }
             }
-            val accent = rarity[won.grade]
+            val accent = gradeColor(won.grade)
             val step = if (multi) 122.dp else 178.dp
             val rowSize = if (multi) Modifier.weight(1f,fill=false).heightIn(max=106.dp)
                 else Modifier.weight(1f,fill=false).heightIn(max=264.dp)
@@ -83,7 +83,7 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
                         alpha = (.63f+.37f*focus)*(if(winner) 1f else 1f-.62f*glow.value)
                     }.then(if(winner && landed) Modifier.border(3.dp,accent,round) else Modifier)
                     if (multi) {
-                        val color = rarity[item.grade]
+                        val color = gradeColor(item.grade)
                         Box(frame.fillMaxHeight().clip(round).background(panel)
                             .background(Brush.verticalGradient(listOf(color.copy(.24f),Color.Transparent)))
                             .border(1.dp,color.copy(.48f),round),contentAlignment=Alignment.Center) {
@@ -122,21 +122,22 @@ internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (I
     val ids = drops.mapTo(mutableSetOf()) { it.serial }
     val kept = game.items.filter { it.serial in ids }
     val owned = kept.map { it.serial }
+    if(drops.any { it.grade==SECRET }) EclipseBanner()
     Text("Выигрыши · ${drops.size}",Modifier.padding(horizontal=18.dp),fontSize=24.sp,fontWeight=Bold)
     Text("${cases[index].name}  ·  В инвентаре на ${credits(kept.sumOf { it.price })}",
         Modifier.padding(horizontal=18.dp,vertical=6.dp),color=muted)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement=Arrangement.spacedBy(8.dp)) {
         drops.forEach { item ->
-            val color = rarity[item.grade]
+            val color = gradeColor(item.grade)
             val available = item.serial in owned
             Row(Modifier.fillMaxWidth().clip(round).background(panel)
                 .background(Brush.horizontalGradient(listOf(color.copy(.18f),Color.Transparent)))
-                .border(1.dp,color.copy(.32f),round).clickable(enabled=available) { inspect(item) }
+                .border(1.dp,color.copy(.32f),round).prism(item.grade).clickable(enabled=available) { inspect(item) }
                 .padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                 Skin(item,Modifier.fillMaxWidth(.32f).height(62.dp))
                 Column(Modifier.weight(1f).padding(start=12.dp)) {
-                    Text(grades[item.grade],color=color,fontSize=12.sp)
+                    GradeLabel(item.grade,12.sp)
                     Text(item.skin,fontWeight=Bold)
                     Text(if(available) credits(item.price) else "Продано",color=muted,fontSize=14.sp)
                 }

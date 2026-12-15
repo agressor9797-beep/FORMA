@@ -6,6 +6,7 @@ uniform sampler2D paint;
 uniform sampler2D wearMap;
 uniform float wear;
 uniform float polish;
+uniform float eclipse;
 void main(){
     vec3 n=normalize(N);
     if(n.z<0.0) n=-n;
@@ -35,5 +36,16 @@ void main(){
     float fill=pow(max(0.,dot(r,normalize(vec3(.72,.18,.7)))),14.);
     float top=smoothstep(.62,.85,r.y)*.54;
     vec3 lit=color*(.56+.61*key+.11*n.z)+spec*(.17+.8*gloss)*(strip+fill*.53+top+.57*edge);
+    if(eclipse>=0.0 && uv.z>0.5 && uv.z<1.5) {
+        vec3 stone=texture2D(paint,st).rgb;
+        float veins=smoothstep(.04,.48,stone.r-stone.b);
+        float pulse=.5+.5*cos(12.56637*eclipse);
+        float distanceFromSun=length(vec2(local.x-.19,local.y-.15));
+        float front=.5+.5*cos(6.283185*(distanceFromSun*2.8+stone.g*.21-eclipse*2.));
+        float flow=front*front*front;
+        vec3 fire=mix(vec3(1.,.31,.015),vec3(1.,.95,.49),flow);
+        lit=mix(lit,fire,veins*(.3+.6*flow)) + veins*fire*(.18+.48*pulse+.44*flow);
+        lit+=vec3(.21,.084,.012)*pulse*smoothstep(.12,1.,stone.r);
+    }
     gl_FragColor=vec4(lit,1.);
 }

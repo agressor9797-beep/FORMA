@@ -5,6 +5,10 @@ import kotlin.random.Random
 data class Finish(val name: String, val price: Int)
 data class Collection(val name: String, val cost: Int, val tint: Long, val finishes: List<Finish>)
 
+const val EXCLUSIVE = 4
+const val SECRET = 5
+const val BLACK_SUN = 25
+
 val cases = listOf(Collection("АК-47",250,0xFFFFB46C,listOf(
     Finish("Орех",82), Finish("Метель",90), Finish("Лесник",94), Finish("Карбон",99),
     Finish("Песчаная буря",102), Finish("Опасная зона",106), Finish("Цифровой прилив",110),
@@ -13,13 +17,14 @@ val cases = listOf(Collection("АК-47",250,0xFFFFB46C,listOf(
     Finish("Питон",345), Finish("Андромеда",365), Finish("Цветение",400),
     Finish("Белая акула",960), Finish("Медуза",1100), Finish("Анубис",1260), Finish("Шипы",1400),
     Finish("Маска они",3100), Finish("Амурский страж",3500), Finish("Восстание феникса",4050),
-    Finish("Нефритовый дракон",12000), Finish("Корона аметиста",14000)
+    Finish("Нефритовый дракон",12000), Finish("Корона аметиста",14000),
+    Finish("Чёрное солнце",47000)
 )))
-val grades = listOf("Обычный","Редкий","Эпический","Легендарный","Эксклюзивный")
-val ranges = listOf(0..9,10..15,16..19,20..22,23..24)
-val odds = listOf(7992,1600,320,80,8) // basis points
-val groupChance = listOf("79,92","16","3,2","0,8","0,08")
-val chance = listOf("7,992","≈ 2,667","0,8","≈ 0,267","0,04")
+val grades = listOf("Обычный","Редкий","Эпический","Легендарный","Эксклюзивный","Секретный")
+val ranges = listOf(0..9,10..15,16..19,20..22,23..24,BLACK_SUN..BLACK_SUN)
+val odds = listOf(7991,1600,320,80,8,1) // basis points
+val groupChance = listOf("79,91","16","3,2","0,8","0,08","0,01")
+val chance = listOf("7,991","≈ 2,667","0,8","≈ 0,267","0,04","0,01")
 
 fun gradeAt(ticket: Int): Int {
     require(ticket in 0 until 10000)
@@ -60,6 +65,7 @@ data class Game(
     val archiveCount: Int = 0,
     val archiveValue: Long = 0
 ) {
+    val discovered get() = best>=SECRET
     val bankrupt get() = balance < cases.minOf { it.cost }
     val goals get() = listOf(
         Goal("Первый кейс", opened, 1),
@@ -67,7 +73,7 @@ data class Game(
         Goal("Торговец", sold, 10),
         Goal("Мастер обмена", contracts, 1),
         Goal("Постоянный гость", gifts, 7),
-        Goal("Эксклюзивный скин", if(best==grades.lastIndex) 1 else 0, 1)
+        Goal("Эксклюзивный скин", if(best>=EXCLUSIVE) 1 else 0, 1)
     )
     fun restore() = if (bankrupt) copy(balance = 5000) else this
     fun claim(day: Long) = if(day > lastDay)
@@ -94,7 +100,7 @@ data class Game(
         val chosen = items.filter { it.serial in ids }
         if(chosen.size!=INPUTS) return this
         val grade = chosen.first().grade
-        if(grade>=grades.lastIndex || chosen.any { it.grade!=grade }) return this
+        if(grade>=EXCLUSIVE || chosen.any { it.grade!=grade }) return this
         return copy(contracts=contracts+1,items=items.filterNot { it.serial in ids })
             .award(chosen.random(random).box,grade+1,random)
     }
