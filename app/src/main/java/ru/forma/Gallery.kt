@@ -29,28 +29,40 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.*
-import kotlin.random.Random
 
 private fun Modifier.casePanel(tint: Color) = clip(round)
     .background(Brush.linearGradient(listOf(tint.copy(.24f),panel,Color(0xff171b21))))
     .border(1.dp, tint.copy(.24f), round)
 
 @Composable
-private fun OpenButton(index: Int, balance: Long, open: (Int) -> Unit) {
-    val c=cases[index]
-    val ready=balance>=c.cost
-    Button({open(index)},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=ready,
-        colors=actionColors(Color(c.tint)),shape=RoundedCornerShape(14.dp)) {
-        Text(if(ready) "Открыть   ·   ${credits(c.cost)}" else "Не хватает ${credits(c.cost-balance)}",
+private fun OpenButton(index: Int, balance: Long, open: (Int,Int) -> Unit) {
+    val c = cases[index]
+    val tint = Color(c.tint)
+    var count by remember(index) { mutableIntStateOf(1) }
+    val cost = c.cost * count
+    val ready = balance >= cost
+    Row(Modifier.fillMaxWidth().padding(bottom=8.dp), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        quantities.forEach { number ->
+            val active = count == number
+            Box(Modifier.weight(1f).height(44.dp).clip(round)
+                .background(if(active) tint.copy(.18f) else bg.copy(.55f))
+                .border(1.dp, if(active) tint else muted.copy(.2f), round)
+                .clickable { count = number }, contentAlignment=Alignment.Center) {
+                Text("×$number",color=if(active) tint else muted,fontWeight=Bold)
+            }
+        }
+    }
+    Button({open(index,count)},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=ready,
+        colors=actionColors(tint),shape=RoundedCornerShape(14.dp)) {
+        Text(if(ready) "Открыть ×$count   ·   ${credits(cost)}" else "Не хватает ${credits(cost-balance)}",
             fontWeight=Bold,fontSize=16.sp)
     }
 }
 
 @Composable
-internal fun ColumnScope.Storefront(balance: Long, state: LazyGridState, show: (Int)->Unit, open: (Int)->Unit) {
+internal fun ColumnScope.Storefront(balance: Long, state: LazyGridState, show: (Int)->Unit, open: (Int,Int)->Unit) {
     LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),state=state,
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),
         contentPadding=PaddingValues(16.dp,6.dp,16.dp,20.dp)) {
@@ -95,7 +107,7 @@ internal fun ColumnScope.Storefront(balance: Long, state: LazyGridState, show: (
 
 @Composable
 internal fun ColumnScope.CaseContents(index: Int, balance: Long, back: ()->Unit,
-    open: (Int)->Unit, inspect: (Item)->Unit) {
+    open: (Int,Int)->Unit, inspect: (Item)->Unit) {
     val c=cases[index]
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -135,7 +147,7 @@ private fun skinBitmap(item: Item, full: Boolean): ImageBitmap {
 }
 
 @Composable
-private fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
+internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
     val bitmap=skinBitmap(item,full)
     val wear=(item.wear/1000f).coerceIn(0f,1f)
     val mask=if(wear>0) ImageBitmap.imageResource(R.drawable.scuffs) else null
@@ -192,49 +204,6 @@ private val finishes = listOf(
 )
 
 @Composable
-internal fun Wheel(won: Item, finish: ()->Unit) {
-    val progress=remember { Animatable(0f) }
-    val spotlight=remember { Animatable(0f) }
-    val landed by remember { derivedStateOf { progress.value==1f } }
-    val strip=remember(won) {
-        List(31) { if(it==27) won else Item(0,won.box,gradeAt(Random.nextInt(100)),0) }
-    }
-    val callback by rememberUpdatedState(finish)
-    LaunchedEffect(won.serial) {
-        progress.animateTo(1f,tween(4000,easing=CubicBezierEasing(.15f,.5f,.2f,1f)))
-        spotlight.animateTo(1f,tween(290))
-        delay(440)
-        callback()
-    }
-    val accent=rarity[won.grade]
-    Box(Modifier.fillMaxWidth().padding(vertical=20.dp).clipToBounds(),
-        contentAlignment=Alignment.Center) {
-        Box(Modifier.matchParentSize().graphicsLayer { alpha=spotlight.value }
-            .background(Brush.radialGradient(listOf(accent.copy(.78f),Color.Transparent))))
-        Box(Modifier.padding(vertical=34.dp)) {
-            strip.forEachIndexed { i,item ->
-                val winner=i==27
-                Tile(item,"${odds[item.grade]} %",Modifier.width(162.dp)
-                    .graphicsLayer {
-                        val distance=i-3-progress.value*24
-                        val focus=(1f-abs(distance)).coerceIn(0f,1f)
-                        translationX=distance*176.dp.toPx()
-                        val size=.93f+.07f*focus+if(winner) .095f*spotlight.value else 0f
-                        scaleX=size
-                        scaleY=size
-                        alpha=(.68f+.32f*focus)*(if(winner) 1f else 1f-.62f*spotlight.value)
-                    }.then(if(winner && landed)
-                        Modifier.border(3.dp,accent,round) else Modifier))
-            }
-        }
-        for(edge in listOf(Alignment.TopCenter, Alignment.BottomCenter)) {
-            Box(Modifier.align(edge).size(5.dp,28.dp)
-                .background(if(spotlight.value>0f) accent else gold,CircleShape))
-        }
-    }
-}
-
-@Composable
 private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boolean)->Unit) {
     var scale by remember(artOnly) { mutableFloatStateOf(1f) }
     var offset by remember(artOnly) { mutableStateOf(Offset.Zero) }
@@ -279,7 +248,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boole
 }
 
 @Composable
-internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, sell: ()->Unit) {
+internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: (() -> Unit)?, balance: Long, sell: ()->Unit) {
     val g=item.grade
     val accent=rarity[g]
     val preview=item.serial==0L
@@ -330,6 +299,7 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, sell: ()->Unit
                         shape=round,colors=actionColors(accent)) {
                         Text("Продать за ${credits(item.price)}",fontWeight=Bold)
                     }
+                    if (repeatOpen!=null) RepeatButton(item.box,1,balance,repeatOpen)
                     TextButton(close,Modifier.fillMaxWidth()) {
                         Text(if(fresh && !preview) "Оставить в инвентаре" else "Закрыть")
                     }

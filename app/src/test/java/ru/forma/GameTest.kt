@@ -85,4 +85,23 @@ class GameTest {
         assertEquals(listOf(7L,6L),next.items.map { it.serial })
         assertEquals(next,Game.decode(next.encode()))
     }
+
+    @Test fun batchesAreAtomicAndMatchIndependentDraws() {
+        for (box in cases.indices) for (count in quantities) {
+            val cost = cases[box].cost.toLong() * count
+            val start = Game(balance=cost,opened=8,contracts=2)
+            val rng = Random(23)
+            val singles = (1..count).fold(start) { game,_ -> game.open(box,rng) }
+            val result = start.openBatch(box,count,Random(23))
+            assertEquals(singles,result)
+            assertEquals(0L,result.balance)
+            assertEquals(count,result.items.size)
+            assertEquals(10L+count,result.items.first().serial)
+            assertEquals(result,Game.decode(result.encode()))
+            val short = start.copy(balance=cost-1)
+            assertSame(short,short.openBatch(box,count))
+        }
+        val game=Game()
+        for (n in listOf(-1,0,2,4,6)) assertSame(game,game.openBatch(0,n))
+    }
 }

@@ -32,6 +32,7 @@ data class Item(val serial: Long, val box: Int, val grade: Int, val wear: Int) {
         else -> "Потёртый"
     }
 }
+val quantities = listOf(1, 3, 5)
 const val DAILY = 750
 const val INPUTS = 5
 
@@ -66,11 +67,17 @@ data class Game(
         val prize = Item(opened+contracts,box,grade,rng.nextInt(1001))
         return copy(items = listOf(prize)+items, best=maxOf(best,grade))
     }
-    fun open(box: Int, random: Random = Random.Default): Game {
-        val cost = cases[box].cost
+    fun open(box: Int, random: Random = Random.Default): Game = openBatch(box, 1, random)
+
+    fun openBatch(box: Int, count: Int, random: Random = Random.Default): Game {
+        if (count !in quantities || box !in cases.indices) return this
+        val cost = cases[box].cost.toLong() * count
         if (balance < cost) return this
-        return copy(balance=balance-cost,opened=opened+1)
-            .award(box,gradeAt(random.nextInt(100)),random)
+        val drops = List(count) { i ->
+            Item(opened + contracts + i + 1, box, gradeAt(random.nextInt(100)), random.nextInt(1001))
+        }
+        return copy(balance = balance - cost, opened = opened + count,
+            items = drops.reversed() + items, best = maxOf(best, drops.maxOf { it.grade }))
     }
     fun trade(ids: Set<Long>, random: Random = Random.Default): Game {
         if(ids.size!=INPUTS) return this

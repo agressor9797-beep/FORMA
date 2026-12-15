@@ -1,6 +1,8 @@
 package ru.forma
 
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalView
 import android.media.SoundPool
 import android.media.AudioAttributes
 import java.util.Calendar
@@ -52,7 +54,7 @@ class MainActivity : ComponentActivity() {
         val initial = prefs.getString("game", null)?.let(Game::decode) ?: Game()
         val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()).build()
-        val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare).map { pool.load(this,it,1) }
+        val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare,R.raw.tick).map { pool.load(this,it,1) }
         setContent {
             DisposableEffect(Unit) { onDispose { pool.release() } }
             MaterialTheme(colorScheme = darkColorScheme(
@@ -62,7 +64,10 @@ class MainActivity : ComponentActivity() {
                 var game by remember { mutableStateOf(initial) }
                 Surface(color=bg, contentColor=foreground) {
                     Simulator(game, { index ->
-                        if(game.audio) pool.play(sounds[index],.8f,.8f,1,0,1f)
+                        if (game.audio && hasWindowFocus()) {
+                            val volume = if (index == 3) .48f else .8f
+                            pool.play(sounds[index], volume, volume, 1, 0, 1f)
+                        }
                     }) {
                         prefs.edit().putString("game", it.encode()).apply()
                         game = it
@@ -86,22 +91,38 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
     LaunchedEffect(Unit) {
         while(true) { day=today(); kotlinx.coroutines.delay(1000) }
     }
-    var spinning by remember { mutableStateOf<Item?>(null) }
+    var spinning by remember { mutableStateOf<List<Item>?>(null) }
+    var results by remember { mutableStateOf<List<Item>?>(null) }
     var selected by remember { mutableStateOf<Item?>(null) }
     var detail by remember { mutableStateOf<Int?>(null) }
     val storefront = rememberLazyGridState()
-    fun openCase(index: Int) {
-        if (spinning != null || selected != null) return
-        val next = game.open(index)
-        if (next !== game) {
-            play(0)
-            save(next)
-            spinning = next.items.first()
-        }
+    val view = LocalView.current
+
+    fun openCase(index: Int, count: Int) {
+        if (spinning != null) return
+        val next = game.openBatch(index, count)
+        if (next === game) return
+        // Commit all prizes before the first frame, even when the animation is skipped.
+        save(next)
+        selected = null
+        results = null
+        spinning = next.items.take(count).reversed()
+        play(0)
     }
-    BackHandler(tab!=0 || spinning!=null || detail!=null) {
-        if (spinning==null) {
-            if (tab!=0) tab=0 else detail=null
+    fun reveal() {
+        val drops = spinning ?: return
+        spinning = null
+        val best = drops.maxOf { it.grade }
+        play(if (best >= 3) 2 else 1)
+        if (best >= 2) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (drops.size == 1) selected = drops.first() else results = drops
+    }
+    BackHandler(tab!=0 || spinning!=null || results!=null || detail!=null) {
+        when {
+            spinning!=null -> reveal()
+            results!=null -> results=null
+            tab!=0 -> tab=0
+            else -> detail=null
         }
     }
     Column(Modifier.fillMaxSize().background(bg).safeDrawingPadding()) {
@@ -141,12 +162,16 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
                 }
             }
         } else if(spinning!=null) {
-            val won = spinning!!
-            Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center,Alignment.CenterHorizontally) {
-                Text("Открываем «${cases[won.box].name}»",fontSize=22.sp,color=foreground,fontWeight=Bold)
-                Wheel(won) { play(if(won.grade>=3) 2 else 1); selected=won; spinning=null }
-                Text("Скин сохранён в инвентаре",color=muted)
+            val drops = spinning!!
+            Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
+                Text("«${cases[drops.first().box].name}»  ×${drops.size}", fontSize=22.sp, fontWeight=Bold)
+                Wheel(drops, { play(3) }, ::reveal)
+                OutlinedButton(::reveal, Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=8.dp)) {
+                    Text("Пропустить")
+                }
             }
+        } else if (results!=null) {
+            BatchResults(results!!, game, { selected=it }, ::openCase, { results=null })
         } else if (detail == null) {
             Storefront(game.balance, storefront, { detail=it }, ::openCase)
         } else {
@@ -154,7 +179,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         }
         NavigationBar(containerColor=panel,windowInsets=WindowInsets(0)) {
             listOf("Кейсы","Инвентарь","Контракт","Профиль").forEachIndexed { n,label ->
-                NavigationBarItem(tab==n,{ if (n==0) detail=null; tab=n },
+                NavigationBarItem(tab==n,{ results=null; if (n==0) detail=null; tab=n },
                     icon={
                         Box {
                             Icon(listOf(Icons.Default.Home,Icons.AutoMirrored.Filled.List,
@@ -169,7 +194,9 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         }
     }
     selected?.let { item ->
-        Inspect(item,tab!=1,{selected=null}) {
+        val single = tab==0 && results==null && item.serial!=0L
+        Inspect(item,tab!=1 && results==null,{selected=null},
+            repeatOpen=if(single) ({ openCase(item.box,1) }) else null, balance=game.balance) {
             save(game.sell(item.serial))
             selected=null
         }

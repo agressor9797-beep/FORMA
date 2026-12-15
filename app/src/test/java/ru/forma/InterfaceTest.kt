@@ -81,4 +81,42 @@ class InterfaceTest {
         ui.onNodeWithContentDescription("К витрине").performClick()
         ui.onNodeWithText("Витрина").assertExists()
     }
+
+    @Test fun fiveSkipRepeatAndKeep() {
+        ui.onNodeWithText("×5").performClick()
+        ui.onNodeWithText("Открыть ×5   ·   1 250 кр.").performClick()
+        ui.onNodeWithText("Пропустить").performClick()
+        ui.onNodeWithText("Выигрыши · 5").assertExists()
+        ui.onNodeWithText("3 750 кр.").assertExists()
+        ui.onNodeWithText("Открыть ещё раз ×5",substring=true).performClick()
+        ui.mainClock.advanceTimeBy(5400)
+        ui.onNodeWithText("Выигрыши · 5").assertExists()
+        ui.onNodeWithText("2 500 кр.").assertExists()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Инвентарь · 10").assertExists()
+    }
+
+    @Test fun singleRepeatAndSkip() {
+        ui.onNodeWithText("Открыть ×1",substring=true).performClick()
+        ui.onNodeWithText("Пропустить").performClick()
+        ui.onNodeWithText("Открыть ещё раз",substring=true).performClick()
+        ui.onNodeWithText("Пропустить").performClick()
+        ui.onNodeWithText("Оставить в инвентаре").performClick()
+        ui.onNodeWithText("4 500 кр.").assertExists()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Инвентарь · 2").assertExists()
+    }
+
+    @Test fun seriesPriceAndInsufficientBalance() {
+        ui.onNodeWithText("Глубина").performClick()
+        ui.onNodeWithText("×3").performClick()
+        ui.onNodeWithText("Открыть ×3   ·   1 500 кр.").performClick()
+        ui.onNodeWithText("Пропустить").performClick()
+        ui.onNodeWithText("Выигрыши · 3").assertExists()
+        ui.onNodeWithText("К кейсам").performClick()
+        ui.onNodeWithContentDescription("К витрине").performClick()
+        ui.onNodeWithText("Кальдера").performScrollTo().performClick()
+        ui.onNodeWithText("×3").performClick()
+        ui.onNodeWithText("Не хватает 250 кр.").assertIsNotEnabled()
+    }
 }
