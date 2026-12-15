@@ -19,7 +19,7 @@ class InterfaceTest {
     @Test fun openInspectAndSell() {
         ui.onNodeWithText("5 000 кр.").assertExists()
         ui.onNodeWithText("Открыть", substring=true).performClick()
-        ui.mainClock.advanceTimeBy(5100)
+        ui.mainClock.advanceTimeBy(6600)
         ui.onNodeWithText("Ваш выигрыш").assertExists()
         ui.onNodeWithText("Оставить в инвентаре").performClick()
         ui.onNodeWithText("Инвентарь").performClick()
@@ -89,7 +89,7 @@ class InterfaceTest {
         ui.onNodeWithText("Выигрыши · 5").assertExists()
         ui.onNodeWithText("3 750 кр.").assertExists()
         ui.onNodeWithText("Открыть ещё раз ×5",substring=true).performClick()
-        ui.mainClock.advanceTimeBy(5400)
+        ui.mainClock.advanceTimeBy(6700)
         ui.onNodeWithText("Выигрыши · 5").assertExists()
         ui.onNodeWithText("2 500 кр.").assertExists()
         ui.onNodeWithText("Инвентарь").performClick()
@@ -131,5 +131,20 @@ class InterfaceTest {
         ui.onNodeWithText("Инвентарь").performClick()
         ui.onNodeWithText("Архив",substring=true).assertDoesNotExist()
         ui.onNodeWithText("5 087 кр.").assertExists()
+    }
+
+    @Test fun caseOpensBeforeWheel() {
+        ui.mainClock.autoAdvance=false
+        ui.onNodeWithText("Открыть ×1",substring=true).performClick()
+        ui.mainClock.advanceTimeBy(450)
+        ui.onNodeWithContentDescription("Кейс открывается").assertExists()
+        ui.mainClock.advanceTimeBy(1100)
+        ui.onNodeWithContentDescription("Кейс открывается").assertDoesNotExist()
+        ui.onNodeWithText("Пропустить").performClick()
+        ui.mainClock.autoAdvance=true
+        ui.onNodeWithText("Оставить в инвентаре").performClick()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Инвентарь · 1").assertExists()
+        ui.onNodeWithText("4 750 кр.").assertExists()
     }
 }

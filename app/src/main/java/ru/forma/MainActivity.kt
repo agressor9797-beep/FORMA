@@ -173,7 +173,13 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
             val drops = spinning!!
             Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
                 Text("«${cases[drops.first().box].name}»  ×${drops.size}", fontSize=22.sp, fontWeight=Bold)
-                Wheel(drops, { play(3) }, ::reveal)
+                key(drops.first().serial) {
+                    var intro by remember { mutableStateOf(true) }
+                    if(intro) Unseal { intro=false }
+                    else Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center) {
+                        Wheel(drops, { play(3) }, ::reveal)
+                    }
+                }
                 OutlinedButton(::reveal, Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=8.dp)) {
                     Text("Пропустить")
                 }

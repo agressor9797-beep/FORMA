@@ -12,6 +12,11 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalContext
+import android.graphics.BitmapFactory
+import java.io.DataInputStream
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -42,7 +47,12 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
         delay(440)
         done()
     }
-    Column(Modifier.weight(1f, fill=false).fillMaxWidth().padding(vertical=8.dp),
+    Column(Modifier.weight(1f, fill=false).fillMaxWidth().padding(vertical=8.dp).graphicsLayer {
+        val enter=(progress.value/3f).coerceIn(0f,1f)
+        alpha=enter
+        scaleX=.91f+.09f*enter
+        scaleY=scaleX
+    },
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Marker()
         drops.forEach { won ->
@@ -136,4 +146,51 @@ internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (I
     }
     RepeatButton(index,drops.size,game.balance) { open(index,drops.size) }
     TextButton(close,Modifier.fillMaxWidth()) { Text("К кейсам") }
+}
+
+// Stream only the current frame. The animation clock can skip late frames on slow devices.
+@Composable
+internal fun ColumnScope.Unseal(finish: ()->Unit) {
+    val res=LocalContext.current.resources
+    val time=remember { Animatable(0f) }
+    val done by rememberUpdatedState(finish)
+    var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(Unit) {
+        DataInputStream(res.openRawResource(R.raw.unseal).buffered()).use { input ->
+            var last=-1
+            snapshotFlow { (time.value*31).roundToInt() }.collect { index ->
+                if(index>last) {
+                    frame=withContext(Dispatchers.IO) {
+                        var bytes=ByteArray(0)
+                        while(last<index) {
+                            bytes=ByteArray(input.readInt())
+                            input.readFully(bytes)
+                            last++
+                        }
+                        BitmapFactory.decodeByteArray(bytes,0,bytes.size).asImageBitmap()
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        time.animateTo(1f,tween(1120,easing=LinearEasing))
+        delay(90)
+        done()
+    }
+    val t=time.value
+    val light=((t-.35f)*2.5f).coerceIn(0f,1f)
+    Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.radialGradient(
+            listOf(gold.copy(.12f+.48f*light),Color.Transparent))))
+        val layer=Modifier.fillMaxWidth().graphicsLayer {
+            scaleX=.96f+.11f*t
+            scaleY=scaleX
+            alpha=1f-.62f*((t-.87f)/.13f).coerceIn(0f,1f)
+        }
+        frame?.let { Image(it,"Кейс открывается",layer) }
+            ?: Image(androidx.compose.ui.res.painterResource(R.drawable.unseal_start),"Кейс открывается",layer)
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.radialGradient(
+            listOf(Color(0xffffefc1).copy(.53f*light*light),gold.copy(.20f*light),Color.Transparent))))
+    }
 }

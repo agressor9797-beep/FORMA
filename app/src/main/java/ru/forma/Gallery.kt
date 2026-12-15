@@ -5,7 +5,8 @@ import android.util.LruCache
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
@@ -197,7 +198,15 @@ private val finishes = listOf(
 private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boolean)->Unit) {
     var scale by remember(artOnly) { mutableFloatStateOf(1f) }
     var offset by remember(artOnly) { mutableStateOf(Offset.Zero) }
-    fun reset() { scale=1f; offset=Offset.Zero }
+    var ready by remember(item,artOnly) { mutableStateOf(false) }
+    var yaw by remember(artOnly) { mutableFloatStateOf(5f) }
+    var pitch by remember(artOnly) { mutableFloatStateOf(-9f) }
+    val motion = spring<Float>(dampingRatio=.92f,stiffness=260f)
+    val turn by animateFloatAsState(yaw,motion,label="turn")
+    val tilt by animateFloatAsState(pitch,motion,label="tilt")
+    val zoomed by animateFloatAsState(scale,motion,label="zoom")
+    val shift by animateOffsetAsState(offset,spring(dampingRatio=.92f,stiffness=260f),label="pan")
+    fun reset() { scale=1f; offset=Offset.Zero; yaw=5f; pitch=-9f }
     fun level(value: Float) {
         scale=value.coerceIn(1f,4f)
         offset=Offset.Zero
@@ -205,27 +214,49 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boole
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().heightIn(min=150.dp,max=380.dp).aspectRatio(1.3f)
             .clipToBounds().pointerInput(artOnly) {
-                detectTapGestures(onDoubleTap={ level(if(scale==1f) 2.5f else 1f) })
-            }.pointerInput(artOnly) {
-                detectTransformGestures { center,pan,zoom,_ ->
-                    val next=(scale*zoom).coerceIn(1f,4f)
-                    val pivot=center-Offset(size.width/2f,size.height/2f)
-                    val target=pivot+(offset-pivot)*(next/scale)+pan
-                    val dx=size.width*(next-1)/2f
-                    val dy=size.height*(next-1)/2f
-                    offset=Offset(target.x.coerceIn(-dx,dx),target.y.coerceIn(-dy,dy))
-                    scale=next
+                detectTapGestures(onDoubleTap={ if(scale==1f) level(2.5f) else reset() })
+            }.pointerInput(artOnly,ready) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed=false)
+                    do {
+                        val event=awaitPointerEvent()
+                        val pan=event.calculatePan()
+                        val multi=event.changes.count { it.pressed }>=2
+                        if(multi || !ready || artOnly) {
+                            val next=(scale*event.calculateZoom()).coerceIn(1f,4f)
+                            val center=event.calculateCentroid(useCurrent=false)
+                            if(center!=Offset.Unspecified) {
+                                val pivot=center-Offset(size.width/2f,size.height/2f)
+                                val target=pivot+(offset-pivot)*(next/scale)+pan
+                                val dx=size.width*(next-1)/2f
+                                val dy=size.height*(next-1)/2f
+                                offset=Offset(target.x.coerceIn(-dx,dx),target.y.coerceIn(-dy,dy))
+                                scale=next
+                            }
+                        } else {
+                            yaw+=pan.x*240f/size.width
+                            pitch=(pitch+pan.y*150f/size.height).coerceIn(-88f,88f)
+                        }
+                        if(pan!=Offset.Zero || multi) event.changes.forEach { if(it.pressed) it.consume() }
+                    } while(event.changes.any { it.pressed })
                 }
             },contentAlignment=Alignment.Center) {
             val view=Modifier.fillMaxWidth().graphicsLayer {
-                translationX=offset.x
-                translationY=offset.y
-                scaleX=scale*reveal
-                scaleY=scale*reveal
+                translationX=shift.x
+                translationY=shift.y
+                scaleX=zoomed*reveal
+                scaleY=zoomed*reveal
             }
             if(artOnly) Image(painterResource(finishes[item.finish]),"Рисунок скина",
                 view.fillMaxHeight(),contentScale=ContentScale.Fit)
-            else Skin(item,view.aspectRatio(2.25f),full=true)
+            else key(item) {
+                if(!ready) Skin(item,view.aspectRatio(2.85f),full=true)
+                AndroidView(
+                    factory={ ctx -> StudioView(ctx,item,finishes[item.finish]) { ready=it } },
+                    modifier=Modifier.fillMaxSize(),
+                    update={ it.move(Pose(turn,tilt,zoomed*reveal,shift.x,shift.y)) }
+                )
+            }
         }
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
             TextButton({level(scale-.5f)},enabled=scale>1f) { Text("−",fontSize=22.sp) }
@@ -233,7 +264,8 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, setArt: (Boole
             TextButton({level(scale+.5f)},enabled=scale<4f) { Text("+",fontSize=22.sp) }
             OutlinedButton({setArt(!artOnly)}) { Text(if(artOnly) "Скин" else "Рисунок") }
         }
-        Text("Двойное касание или два пальца",fontSize=12.sp,color=muted)
+        Text(if(ready) "3D · Вращайте пальцем, масштабируйте двумя" else "Двойное касание или два пальца",
+            fontSize=12.sp,color=muted)
     }
 }
 

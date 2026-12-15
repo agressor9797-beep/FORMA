@@ -1,0 +1,194 @@
+package ru.forma
+
+import android.content.Context
+import android.content.res.Resources
+import android.graphics.BitmapFactory
+import android.graphics.SurfaceTexture
+import android.opengl.*
+import android.opengl.EGL14.*
+import android.opengl.GLES20.*
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.TextureView
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+internal data class Pose(val yaw: Float=5f, val pitch: Float=-9f, val zoom: Float=1f,
+                         val x: Float=0f, val y: Float=0f)
+
+// A TextureView clips with the scrollable dialog. Draw only when the camera moves.
+internal class StudioView(context: Context, private val item: Item, private val paint: Int,
+                          private val ready: (Boolean)->Unit) :
+    TextureView(context), TextureView.SurfaceTextureListener {
+    init { isOpaque=false; surfaceTextureListener=this }
+    private var worker: Handler?=null
+    private var renderer: StudioRenderer?=null
+    private var shown=false
+    @Volatile private var pose=Pose()
+    private var w=0
+    private var h=0
+
+    fun move(next: Pose) {
+        if(pose==next) return
+        pose=next
+        requestFrame()
+    }
+    private fun requestFrame() {
+        val gl=renderer ?: return
+        val handler=worker ?: return
+        val width=w
+        val height=h
+        handler.removeCallbacksAndMessages(null)
+        handler.post {
+            try {
+                gl.draw(width,height,pose)
+            } catch (e: RuntimeException) {
+                android.util.Log.w("FORMA","3D preview unavailable",e)
+                gl.close()
+                post { if(renderer===gl) { renderer=null; ready(false) } }
+            }
+        }
+    }
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture,width: Int,height: Int) {
+        worker=Handler(HandlerThread("FORMA Studio").apply { start() }.looper)
+        renderer=StudioRenderer(surface,resources,item,paint)
+        onSurfaceTextureSizeChanged(surface,width,height)
+    }
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture,width: Int,height: Int) {
+        w=width; h=height
+        requestFrame()
+    }
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+        if(!shown && renderer!=null) { shown=true; ready(true) }
+    }
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+        shown=false
+        ready(false)
+        val gl=renderer
+        renderer=null
+        val handler=worker ?: return true
+        worker=null
+        handler.removeCallbacksAndMessages(null)
+        handler.post {
+            gl?.close()
+            surface.release()
+            handler.looper.quitSafely()
+        }
+        return false
+    }
+}
+
+private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val item: Item,val paint: Int) {
+    private var display=EGL_NO_DISPLAY
+    private var window=EGL_NO_SURFACE
+    private var context=EGL_NO_CONTEXT
+    private var program=0
+    private var failed=false
+    private data class Part(val vertices: Int,val indices: Int,val count: Int)
+    private val parts=mutableListOf<Part>()
+    private val matrix=FloatArray(16)
+    private fun uniform(name: String)=glGetUniformLocation(program,name)
+
+    private fun prepare() {
+        display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
+        check(eglInitialize(display,null,0,null,0))
+        val attributes=intArrayOf(EGL_RENDERABLE_TYPE,EGL_OPENGL_ES2_BIT,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,
+            EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,16,EGL_NONE)
+        val configs=arrayOfNulls<EGLConfig>(1)
+        check(eglChooseConfig(display,attributes,0,configs,0,1,IntArray(1),0) && configs[0]!=null)
+        context=eglCreateContext(display,configs[0],EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,2,EGL_NONE),0)
+        window=eglCreateWindowSurface(display,configs[0],surface,intArrayOf(EGL_NONE),0)
+        check(context!=EGL_NO_CONTEXT && window!=EGL_NO_SURFACE && eglMakeCurrent(display,window,window,context))
+        program=glCreateProgram()
+        fun shader(type: Int,id: Int) {
+            val handle=glCreateShader(type)
+            glShaderSource(handle,res.openRawResource(id).bufferedReader().use { it.readText() })
+            glCompileShader(handle)
+            val ok=IntArray(1)
+            glGetShaderiv(handle,GL_COMPILE_STATUS,ok,0)
+            check(ok[0]!=0) { glGetShaderInfoLog(handle) }
+            glAttachShader(program,handle)
+            glDeleteShader(handle)
+        }
+        shader(GL_VERTEX_SHADER,R.raw.studio_vert)
+        shader(GL_FRAGMENT_SHADER,R.raw.studio_frag)
+        listOf("position","normal","surface").forEachIndexed { index,name -> glBindAttribLocation(program,index,name) }
+        glLinkProgram(program)
+        val ok=IntArray(1)
+        glGetProgramiv(program,GL_LINK_STATUS,ok,0)
+        check(ok[0]!=0) { glGetProgramInfoLog(program) }
+        glUseProgram(program)
+        glEnable(GL_DEPTH_TEST)
+        glClearColor(0f,0f,0f,0f)
+        // Each chunk uses 16-bit indices and nine signed shorts per vertex.
+        val bytes=res.openRawResource(R.raw.studio).use { it.readBytes() }
+        val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
+        data.put(bytes).rewind()
+        fun upload(target: Int,size: Int): Int {
+            val ids=IntArray(1)
+            glGenBuffers(1,ids,0)
+            glBindBuffer(target,ids[0])
+            glBufferData(target,size,data,GL_STATIC_DRAW)
+            data.position(data.position()+size)
+            return ids[0]
+        }
+        while(data.hasRemaining()) {
+            val vertices=data.int
+            val count=data.int
+            parts+=Part(upload(GL_ARRAY_BUFFER,vertices*18),upload(GL_ELEMENT_ARRAY_BUFFER,count*2),count)
+        }
+        val textures=IntArray(2)
+        glGenTextures(2,textures,0)
+        listOf(paint,R.drawable.scuffs).forEachIndexed { index,id ->
+            val bitmap=BitmapFactory.decodeResource(res,id)
+            glActiveTexture(GL_TEXTURE0+index)
+            glBindTexture(GL_TEXTURE_2D,textures[index])
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GL_TEXTURE_2D,0,bitmap,0)
+            bitmap.recycle()
+        }
+        glUniform1i(uniform("paint"),0)
+        glUniform1i(uniform("wearMap"),1)
+        glUniform1f(uniform("wear"),item.wear/1000f)
+        val i=item.finish
+        glUniform3f(uniform("material"),if(i in listOf(0,3,5,8)) 0f else 1f,
+            if(i in listOf(0,2,4,8,11,15)) 0f else 1f,if(i in listOf(18,23,24)) 3f else 2f)
+        glUniform1f(uniform("polish"),if(i in listOf(3,7,11,13,23,24)) .95f else if(i<10) .24f else .62f)
+        check(glGetError()==GL_NO_ERROR)
+    }
+
+    fun draw(w: Int,h: Int,p: Pose) {
+        if(failed || w<=0 || h<=0) return
+        if(program==0) prepare()
+        glViewport(0,0,w,h)
+        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        Matrix.setRotateM(matrix,0,p.pitch,1f,0f,0f)
+        Matrix.rotateM(matrix,0,p.yaw,0f,1f,0f)
+        glUniformMatrix4fv(uniform("rotation"),1,false,matrix,0)
+        glUniform4f(uniform("framing"),p.zoom,p.zoom*w/h,p.x*2/w,-p.y*2/h)
+        parts.forEach { part ->
+            glBindBuffer(GL_ARRAY_BUFFER,part.vertices)
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,part.indices)
+            for(i in 0..2) {
+                glEnableVertexAttribArray(i)
+                glVertexAttribPointer(i,3,GL_SHORT,false,18,i*6)
+            }
+            glDrawElements(GL_TRIANGLES,part.count,GL_UNSIGNED_SHORT,0)
+        }
+        check(eglSwapBuffers(display,window))
+    }
+
+    fun close() {
+        failed=true
+        if(display==EGL_NO_DISPLAY) return
+        eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
+        if(window!=EGL_NO_SURFACE) eglDestroySurface(display,window)
+        if(context!=EGL_NO_CONTEXT) eglDestroyContext(display,context)
+        eglReleaseThread()
+        eglTerminate(display)
+        display=EGL_NO_DISPLAY
+    }
+}
