@@ -38,15 +38,15 @@ class InterfaceTest {
         ui.onNodeWithText("Нет подходящих скинов").assertExists()
     }
 
-    @Test fun contractFromOldSave() {
+    @Test fun contractFromSave() {
         val prefs=ui.activity.getSharedPreferences("forma",0)
-        prefs.edit().putString("game","5000,5|1,0,1,40|2,0,1,40|3,0,1,40|4,0,1,40|5,0,1,40").commit()
+        prefs.edit().putString("game","5000,5,0,0,0,0,0,0,1,0,0|1,0,1,40|2,0,1,40|3,0,1,40|4,0,1,40|5,0,1,40").commit()
         ui.activityRule.scenario.recreate()
         ui.onNodeWithText("Контракт").performClick()
-        repeat(5) { ui.onAllNodesWithText("Охра")[it].performScrollTo().performClick() }
+        repeat(5) { ui.onAllNodesWithText("Метель")[it].performScrollTo().performClick() }
         ui.onNodeWithText("Обмен · Редкий").performClick()
         ui.onNodeWithText("Обменять").performClick()
-        ui.onNode(hasText("Мираж") and hasAnyAncestor(isDialog())).assertExists()
+        ui.onNode(hasText("Редкий") and hasAnyAncestor(isDialog())).assertExists()
         ui.onNodeWithText("Оставить в инвентаре").performClick()
         ui.onNodeWithText("Инвентарь").performClick()
         ui.onNodeWithText("Инвентарь · 1").assertExists()
@@ -59,17 +59,17 @@ class InterfaceTest {
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             check(layouts.single().layoutInput.style.color.luminance() > 0.65f)
         }
-        checkLight("Бархан")
+        checkLight("АК-47")
         checkLight("Содержимое")
         ui.onNodeWithText("Содержимое").performClick()
-        checkLight("Песчаник")
-        ui.onNodeWithText("Песчаник").performScrollTo().performClick()
-        checkLight("Шанс выпадения 48 %")
+        checkLight("Орех")
+        ui.onNodeWithText("Орех").performScrollTo().performClick()
+        checkLight("Шанс выпадения 7,992 %")
     }
 
     @Test fun galleryAndZoom() {
-        ui.onNodeWithText("Глубина").performClick()
-        ui.onNodeWithText("Отлив").performClick()
+        ui.onNodeWithText("АК-47").performClick()
+        ui.onNodeWithText("Орех").performClick()
         ui.onNodeWithText("+").performClick()
         ui.onNodeWithText("1,5×").assertExists()
         ui.onNodeWithText("1,5×").performClick()
@@ -108,15 +108,28 @@ class InterfaceTest {
     }
 
     @Test fun seriesPriceAndInsufficientBalance() {
-        ui.onNodeWithText("Глубина").performClick()
+        ui.onNodeWithText("АК-47").performClick()
         ui.onNodeWithText("×3").performClick()
-        ui.onNodeWithText("Открыть ×3   ·   1 500 кр.").performClick()
+        ui.onNodeWithText("Открыть ×3   ·   750 кр.").performClick()
         ui.onNodeWithText("Пропустить").performClick()
         ui.onNodeWithText("Выигрыши · 3").assertExists()
         ui.onNodeWithText("К кейсам").performClick()
         ui.onNodeWithContentDescription("К витрине").performClick()
-        ui.onNodeWithText("Кальдера").performScrollTo().performClick()
+        ui.activity.getSharedPreferences("forma",0).edit().putString("game","500,0").commit()
+        ui.activityRule.scenario.recreate()
         ui.onNodeWithText("×3").performClick()
         ui.onNodeWithText("Не хватает 250 кр.").assertIsNotEnabled()
+    }
+
+    @Test fun archiveOnlyOnce() {
+        ui.activity.getSharedPreferences("forma",0).edit().putString("game","5000,1|1,0,0,500").commit()
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Архив",substring=true).performClick()
+        ui.onNodeWithText("5 087 кр.").assertExists()
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Архив",substring=true).assertDoesNotExist()
+        ui.onNodeWithText("5 087 кр.").assertExists()
     }
 }

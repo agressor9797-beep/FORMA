@@ -48,7 +48,7 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
         drops.forEach { won ->
             val strip = remember(won.serial) {
                 List(travel+2*side+1) { i ->
-                    if (i == travel+side) won else Item(0,won.box,gradeAt(Random.nextInt(100)),0)
+                    if (i == travel+side) won else Item(0,won.box,drawFinish(Random.Default),0)
                 }
             }
             val accent = rarity[won.grade]
@@ -81,7 +81,7 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
                             Box(Modifier.align(Alignment.BottomCenter).padding(bottom=6.dp)
                                 .size(24.dp,3.dp).background(color,CircleShape))
                         }
-                    } else Tile(item,"${odds[item.grade]} %",frame)
+                    } else Tile(item,"${chance[item.grade]} %",frame)
                 }
             }
         }

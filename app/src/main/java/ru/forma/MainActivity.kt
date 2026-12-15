@@ -33,17 +33,16 @@ internal val muted = Color(0xffc7cfdd)
 internal val disabledSurface = Color(0xff293240)
 internal val gold = Color(0xffffb56d)
 internal val round = RoundedCornerShape(18.dp)
-internal val rarity = listOf(0xffc0cedf,0xff7be5c2,0xff8fc3ff,0xffd0adff,0xffffa1ad,0xffffcf73).map { Color(it) }
-internal val crates = listOf(R.drawable.box0,R.drawable.box1,R.drawable.box2,R.drawable.box3,R.drawable.box4,R.drawable.box5,R.drawable.box6)
+internal val rarity = listOf(0xff619bff,0xffbb87ff,0xffff78cc,0xffff6868,0xffffc64b).map { Color(it) }
+internal val crates = listOf(R.drawable.case47)
 internal val art = listOf(
-    listOf(R.drawable.skin00,R.drawable.skin01,R.drawable.skin02,R.drawable.skin03,R.drawable.skin04,R.drawable.skin05),
-    listOf(R.drawable.skin10,R.drawable.skin11,R.drawable.skin12,R.drawable.skin13,R.drawable.skin14,R.drawable.skin15),
-    listOf(R.drawable.skin20,R.drawable.skin21,R.drawable.skin22,R.drawable.skin23,R.drawable.skin24,R.drawable.skin25),
-    listOf(R.drawable.skin30,R.drawable.skin31,R.drawable.skin32,R.drawable.skin33,R.drawable.skin34,R.drawable.skin35),
-    listOf(R.drawable.skin40,R.drawable.skin41,R.drawable.skin42,R.drawable.skin43,R.drawable.skin44,R.drawable.skin45),
-    listOf(R.drawable.skin50,R.drawable.skin51,R.drawable.skin52,R.drawable.skin53,R.drawable.skin54,R.drawable.skin55),
-    listOf(R.drawable.skin60,R.drawable.skin61,R.drawable.skin62,R.drawable.skin63,R.drawable.skin64,R.drawable.skin65),
+    R.drawable.ak0, R.drawable.ak1, R.drawable.ak2, R.drawable.ak3, R.drawable.ak4,
+    R.drawable.ak5, R.drawable.ak6, R.drawable.ak7, R.drawable.ak8, R.drawable.ak9,
+    R.drawable.ak10, R.drawable.ak11, R.drawable.ak12, R.drawable.ak13, R.drawable.ak14,
+    R.drawable.ak15, R.drawable.ak16, R.drawable.ak17, R.drawable.ak18, R.drawable.ak19,
+    R.drawable.ak20, R.drawable.ak21, R.drawable.ak22, R.drawable.ak23, R.drawable.ak24
 )
+
 internal fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."
 
 class MainActivity : ComponentActivity() {
@@ -51,7 +50,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val prefs = getSharedPreferences("forma", MODE_PRIVATE)
-        val initial = prefs.getString("game", null)?.let(Game::decode) ?: Game()
+        val raw = prefs.getString("game", null)
+        val initial = raw?.let(Game::decode) ?: Game()
+        if (raw != null && initial.archiveCount > 0 && !prefs.contains("legacy")) {
+            prefs.edit().putString("legacy",raw).apply()
+        }
         val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()).build()
         val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare,R.raw.tick).map { pool.load(this,it,1) }
@@ -113,8 +116,8 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
         val drops = spinning ?: return
         spinning = null
         val best = drops.maxOf { it.grade }
-        play(if (best >= 3) 2 else 1)
-        if (best >= 2) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        play(if (best >= 2) 2 else 1)
+        if (best >= 1) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (drops.size == 1) selected = drops.first() else results = drops
     }
     BackHandler(tab!=0 || spinning!=null || results!=null || detail!=null) {
@@ -145,10 +148,15 @@ private fun Simulator(game: Game, play: (Int) -> Unit, save: (Game) -> Unit) {
             Contracts(game) { next ->
                 save(next)
                 selected=next.items.first()
-                play(if(next.items.first().grade>=3) 2 else 1)
+                play(if(next.items.first().grade>=2) 2 else 1)
             }
         } else if(tab==1) {
             Text("Инвентарь · ${game.items.size}",Modifier.padding(18.dp),fontSize=25.sp,color=foreground,fontWeight=Bold)
+            if (game.archiveCount > 0) {
+                OutlinedButton({save(game.redeem())},Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+                    Text("Архив · ${game.archiveCount} шт.  •  Получить ${credits(game.archiveValue)}")
+                }
+            }
             if(game.items.isEmpty()) {
                 Column(Modifier.weight(1f).fillMaxWidth(),Arrangement.Center,Alignment.CenterHorizontally) {
                     Image(painterResource(crates[0]),null,Modifier.size(140.dp))
@@ -242,7 +250,7 @@ private fun ColumnScope.Profile(game: Game, day: Long, save: (Game) -> Unit) {
         Text("Достижения · ${game.goals.count { it.progress>=it.target }}/${game.goals.size}",
             color=foreground,fontSize=21.sp,fontWeight=Bold)
         game.goals.zip(listOf("Открыть кейс","Открыть 50 кейсов","Продать 10 скинов",
-            "Заключить контракт","Получить 7 наград","Получить реликтовый скин")).forEach { (goal,hint) ->
+            "Заключить контракт","Получить 7 наград","Получить эксклюзивный скин")).forEach { (goal,hint) ->
             val done=goal.progress>=goal.target
             Row(Modifier.fillMaxWidth().background(panel,round).padding(14.dp),
                 verticalAlignment=Alignment.CenterVertically) {
@@ -266,7 +274,7 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
     val pool = game.items.filter { it.grade<grades.lastIndex && (grade==null || grade==it.grade) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=16.dp)) {
         Text("Контракт · ${ids.size}/$INPUTS",Modifier.padding(vertical=10.dp),fontSize=24.sp,color=foreground,fontWeight=Bold)
-        Text("Выберите 5 скинов одной редкости. Взамен получите один на уровень выше. Реликтовые скины не участвуют.",
+        Text("Выберите 5 скинов одной редкости. Взамен получите один на уровень выше. Эксклюзивные скины не участвуют.",
             color=muted,fontSize=14.sp,lineHeight=19.sp)
         if(pool.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
             Text("Нет подходящих скинов",color=muted)
@@ -294,7 +302,7 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
         containerColor=panel, titleContentColor=foreground, textContentColor=muted,
         onDismissRequest={confirm=false},
         title={Text("Подтвердить обмен?")},
-        text={Text("Будут списаны 5 скинов на сумму ${credits(chosen.sumOf { it.price })}. Результат — ${grades[grade+1].lowercase()} скин со случайным износом. Каждый предмет даёт 20 % шанса на свою коллекцию. Отменить обмен нельзя.")},
+        text={Text("Будут списаны 5 скинов на сумму ${credits(chosen.sumOf { it.price })}. Результат — ${grades[grade+1].lowercase()} скин со случайным износом. Все скины следующей редкости равновероятны. Отменить обмен нельзя.")},
         confirmButton={TextButton({
             confirm=false
             val result=game.trade(ids)

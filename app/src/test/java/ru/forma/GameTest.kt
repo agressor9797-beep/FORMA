@@ -6,13 +6,16 @@ import org.junit.Test
 
 class GameTest {
     @Test fun catalogAndOdds() {
-        assertEquals(7,cases.size)
-        assertEquals(42,cases.flatMap { it.finishes }.distinct().size)
-        val tickets = (0..99).map(::gradeAt)
+        assertEquals(1,cases.size)
+        assertEquals(25,cases.single().finishes.map { it.name }.distinct().size)
+        assertEquals(listOf(10,6,4,3,2),ranges.map { it.count() })
+        assertEquals((0..24).toList(),ranges.flatMap { it.toList() })
+        assertEquals(listOf(7992,1600,320,80,8),odds)
+        val tickets = (0..9999).map(::gradeAt)
         assertEquals(odds,odds.indices.map { grade -> tickets.count { it==grade } })
     }
     @Test fun pricesDecreaseWithWear() {
-        for(b in cases.indices) for(g in grades.indices) {
+        for(b in cases.indices) for(g in cases[b].finishes.indices) {
             val item = Item(1,b,g,0)
             val prices = (0..1000).map { item.copy(wear=it).price }
             assertTrue(prices.last() > 0)
@@ -20,6 +23,25 @@ class GameTest {
             assertTrue(prices.zipWithNext().all { it.first >= it.second })
         }
     }
+    @Test fun expectedReturn() {
+        val expected = ranges.indices.sumOf { g ->
+            ranges[g].map { id ->
+                (0..1000).map { wear -> Item(0,0,id,wear).price }.average()
+            }.average() * odds[g] / 10000
+        }
+        assertTrue(expected / cases.single().cost in .84.. .88)
+    }
+
+    @Test fun migrate13() {
+        val game=Game.decode("3050,30,4,9,4500,123,3,4,0|10,6,2,200")
+        assertEquals(2242L,game.archiveValue)
+        assertEquals(3050L,game.balance)
+        assertEquals(4L,game.contracts)
+        assertFalse(game.audio)
+        assertTrue(game.items.isEmpty())
+        assertEquals(game,Game.decode(game.encode()))
+    }
+
     @Test fun bankruptcy() {
         assertEquals(5000L,Game().balance)
         val empty = Game(249)
@@ -57,7 +79,11 @@ class GameTest {
     @Test fun upgradeAndDailyGift() {
         val old = Game.decode("1024,6|6,4,5,700|2,1,1,9")
         assertEquals(4L,old.sold)
-        assertEquals(5,old.best)
+        assertEquals(4,old.best)
+        assertEquals(2,old.archiveCount)
+        assertEquals(19684L,old.archiveValue)
+        assertEquals(20708L,old.redeem().balance)
+        assertEquals(old.redeem(),Game.decode(old.redeem().encode()).redeem())
         assertEquals(1024L,old.balance)
         val state = old.claim(1000).copy(audio=false)
         assertEquals(1774L,state.balance)
@@ -69,19 +95,19 @@ class GameTest {
 
     @Test fun tradeGuardsAndSerials() {
         val ids = (1L..5L).toSet()
-        val base = Game(opened=5,items=ids.map { Item(it,it.toInt(),3,500) })
+        val base = Game(opened=5,items=ids.map { Item(it,0,20,500) })
         assertSame(base,base.trade(ids-1))
         assertSame(base,base.trade(ids-1+7))
-        for(g in listOf(1,5)) {
-            val invalid=base.copy(items=base.items.map { if(it.serial==1L || g==5) it.copy(grade=g) else it })
+        for(g in listOf(1,23)) {
+            val invalid=base.copy(items=base.items.map { if(it.serial==1L || g==23) it.copy(finish=g) else it })
             assertSame(invalid,invalid.trade(ids))
         }
         val state=base.trade(ids)
         assertEquals(1L,state.contracts)
         assertEquals(4,state.items.single().grade)
-        assertTrue(state.items.single().box in 1..5)
+        assertTrue(state.items.single().finish in 23..24)
         assertSame(state,state.trade(ids))
-        val next=state.open(6)
+        val next=state.open(0)
         assertEquals(listOf(7L,6L),next.items.map { it.serial })
         assertEquals(next,Game.decode(next.encode()))
     }

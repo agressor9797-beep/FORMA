@@ -2,28 +2,36 @@ package ru.forma
 
 import kotlin.random.Random
 
-data class Collection(val name: String, val cost: Int, val tint: Long, val finishes: List<String>)
+data class Finish(val name: String, val price: Int)
+data class Collection(val name: String, val cost: Int, val tint: Long, val finishes: List<Finish>)
 
-val cases = listOf(
-    Collection("Бархан", 250, 0xFFFFB46C, listOf("Песчаник","Охра","Мираж","Караван","Затмение","Солнечный диск")),
-    Collection("Глубина", 500, 0xFF75BFFF, listOf("Отлив","Гроза","Лагуна","Ледоход","Горизонт","Девятый вал")),
-    Collection("Чаща", 850, 0xFF7CD9AD, listOf("Мох","Лишайник","Шалфей","Серпантин","Папоротник","Малахит")),
-    Collection("Кальдера", 1250, 0xFFFF8272, listOf("Пепел","Уголь","Ржавчина","Магма","Разлом","Сердце вулкана")),
-    Collection("Аметист", 2000, 0xFFC59AFF, listOf("Дымка","Сумерки","Сирень","Призма","Спектр","Северная звезда")),
-    Collection("Иней", 375, 0xFFDCE9FF, listOf("Изморозь","Полюс","Чистый лёд","Белая ночь","Метель","Ледяная корона")),
-    Collection("Сакура", 1500, 0xFFFF98B9, listOf("Бутон","Рассвет","Гравюра","Лепестки","Алый сад","Ханами"))
-)
-val models = listOf("Вектория 9","Овод 12","Скат 4","Рысь 16","Кречет 8","Атлас 50")
-val grades = listOf("Обычный","Необычный","Редкий","Эпический","Легендарный","Реликтовый")
-val odds = listOf(48,27,15,7,2,1)
+val cases = listOf(Collection("АК-47",250,0xFFFFB46C,listOf(
+    Finish("Орех",82), Finish("Метель",90), Finish("Лесник",94), Finish("Карбон",99),
+    Finish("Песчаная буря",102), Finish("Опасная зона",106), Finish("Цифровой прилив",110),
+    Finish("Патина",114), Finish("Высота",120), Finish("Тигровый след",128),
+    Finish("Девятый вал",280), Finish("Серебряная вязь",300), Finish("Поул-позиция",320),
+    Finish("Питон",345), Finish("Андромеда",365), Finish("Цветение",400),
+    Finish("Белая акула",960), Finish("Медуза",1100), Finish("Анубис",1260), Finish("Шипы",1400),
+    Finish("Маска они",3100), Finish("Амурский страж",3500), Finish("Восстание феникса",4050),
+    Finish("Нефритовый дракон",12000), Finish("Корона аметиста",14000)
+)))
+val grades = listOf("Обычный","Редкий","Эпический","Легендарный","Эксклюзивный")
+val ranges = listOf(0..9,10..15,16..19,20..22,23..24)
+val odds = listOf(7992,1600,320,80,8) // basis points
+val groupChance = listOf("79,92","16","3,2","0,8","0,08")
+val chance = listOf("7,992","≈ 2,667","0,8","≈ 0,267","0,04")
+
 fun gradeAt(ticket: Int): Int {
-    require(ticket in 0..99)
+    require(ticket in 0 until 10000)
     var end = 0
     return odds.indices.first { end += odds[it]; ticket < end }
 }
-data class Item(val serial: Long, val box: Int, val grade: Int, val wear: Int) {
-    val skin get() = cases[box].finishes[grade]
-    val price get() = cases[box].cost * listOf(35,65,115,230,550,1200)[grade].toLong() * (1500 - wear) / 100000
+fun drawFinish(random: Random): Int = ranges[gradeAt(random.nextInt(10000))].random(random)
+
+data class Item(val serial: Long, val box: Int, val finish: Int, val wear: Int) {
+    val grade get() = ranges.indexOfFirst { finish in it }
+    val skin get() = cases[box].finishes[finish].name
+    val price get() = cases[box].finishes[finish].price.toLong() * (1500 - wear) / 1000
     val condition get() = when(wear) {
         in 0..69 -> "Как новый"
         in 70..149 -> "Лёгкие следы"
@@ -48,7 +56,9 @@ data class Game(
     val lastDay: Long = 0,
     val gifts: Long = 0,
     val best: Int = -1,
-    val audio: Boolean = true
+    val audio: Boolean = true,
+    val archiveCount: Int = 0,
+    val archiveValue: Long = 0
 ) {
     val bankrupt get() = balance < cases.minOf { it.cost }
     val goals get() = listOf(
@@ -57,14 +67,14 @@ data class Game(
         Goal("Торговец", sold, 10),
         Goal("Мастер обмена", contracts, 1),
         Goal("Постоянный гость", gifts, 7),
-        Goal("Реликтовый скин", if(best==grades.lastIndex) 1 else 0, 1)
+        Goal("Эксклюзивный скин", if(best==grades.lastIndex) 1 else 0, 1)
     )
     fun restore() = if (bankrupt) copy(balance = 5000) else this
     fun claim(day: Long) = if(day > lastDay)
         copy(lastDay=day, gifts=gifts+1, balance=balance+DAILY) else this
 
     private fun award(box: Int, grade: Int, rng: Random): Game {
-        val prize = Item(opened+contracts,box,grade,rng.nextInt(1001))
+        val prize = Item(opened+contracts,box,ranges[grade].random(rng),rng.nextInt(1001))
         return copy(items = listOf(prize)+items, best=maxOf(best,grade))
     }
     fun open(box: Int, random: Random = Random.Default): Game = openBatch(box, 1, random)
@@ -74,7 +84,7 @@ data class Game(
         val cost = cases[box].cost.toLong() * count
         if (balance < cost) return this
         val drops = List(count) { i ->
-            Item(opened + contracts + i + 1, box, gradeAt(random.nextInt(100)), random.nextInt(1001))
+            Item(opened + contracts + i + 1, box, drawFinish(random), random.nextInt(1001))
         }
         return copy(balance = balance - cost, opened = opened + count,
             items = drops.reversed() + items, best = maxOf(best, drops.maxOf { it.grade }))
@@ -94,21 +104,31 @@ data class Game(
             sold=sold+1, revenue=revenue+item.price)
     }
     fun encode() = buildString {
-        append(listOf(balance,opened,contracts,sold,revenue,lastDay,gifts,best,if(audio) 1 else 0).joinToString(","))
-        items.forEach { append("|${it.serial},${it.box},${it.grade},${it.wear}") }
+        append(listOf(balance,opened,contracts,sold,revenue,lastDay,gifts,best,if(audio) 1 else 0,
+            archiveCount,archiveValue).joinToString(","))
+        items.forEach { append("|${it.serial},${it.box},${it.finish},${it.wear}") }
     }
+    fun redeem() = copy(balance=balance+archiveValue,archiveCount=0,archiveValue=0)
+
     companion object {
         fun decode(raw: String): Game {
             val rows = raw.split('|')
             val h = rows.first().split(',').map(String::toLong)
             val items = rows.drop(1).map {
-                val (id,box,grade,wear) = it.split(',')
-                Item(id.toLong(),box.toInt(),grade.toInt(),wear.toInt())
+                val (id,box,finish,wear) = it.split(',')
+                Item(id.toLong(),box.toInt(),finish.toInt(),wear.toInt())
             }
-            // In 1.0 the header held only balance and openings.
-            if(h.size==2) return Game(h[0],h[1],items,sold=h[1]-items.size,
-                best=items.maxOfOrNull { it.grade } ?: -1)
-            return Game(h[0],h[1],items,h[2],h[3],h[4],h[5],h[6],h[7].toInt(),h[8]==1L)
+            if(h.size==11) return Game(h[0],h[1],items,h[2],h[3],h[4],h[5],h[6],
+                h[7].toInt(),h[8]==1L,h[9].toInt(),h[10])
+            // Versions 1.0–1.3 stored a grade instead of a finish ID.
+            val costs = listOf(250,500,850,1250,2000,375,1500)
+            val factors = listOf(35L,65L,115L,230L,550L,1200L)
+            val value = items.sumOf { costs[it.box]*factors[it.finish]*(1500-it.wear)/100000 }
+            val oldBest = h.getOrNull(7)?.toInt() ?: items.maxOfOrNull { it.finish } ?: -1
+            return Game(h[0],h[1],contracts=h.getOrElse(2){0},sold=h.getOrElse(3){h[1]-items.size},
+                revenue=h.getOrElse(4){0},lastDay=h.getOrElse(5){0},gifts=h.getOrElse(6){0},
+                best=if(oldBest>0) oldBest-1 else oldBest,audio=h.getOrElse(8){1}==1L,
+                archiveCount=items.size,archiveValue=value)
         }
     }
 }
