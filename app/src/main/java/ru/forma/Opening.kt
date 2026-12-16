@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
@@ -23,6 +25,28 @@ import kotlin.random.Random
 
 private const val travel = 24
 private const val side = 4
+internal const val openingFrames=40
+private const val introMs=1440
+private const val rollMs=4000
+private val rollCurve=CubicBezierEasing(.18f,.54f,.28f,1f)
+
+// Keep the same velocity until the final approach. Gradually stretch the
+// remaining time, never moving backwards or changing the winning index.
+internal class RollTiming(grade:Int): Easing {
+    private val extra=when(grade) {
+        0 -> 0
+        1 -> 240
+        2 -> 320
+        else -> 390
+    }
+    val duration=rollMs+extra
+    override fun transform(fraction:Float):Float {
+        val elapsed=fraction*duration
+        val tail=((elapsed-2100f)/(duration-2100f)).coerceIn(0f,1f)
+        return rollCurve.transform(((elapsed-extra*tail*tail)/rollMs).coerceIn(0f,1f))
+    }
+}
+
 
 @Composable
 internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -> Unit) {
@@ -31,11 +55,13 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
     val click by rememberUpdatedState(tick)
     val done by rememberUpdatedState(finish)
     val multi = drops.size > 1
+    val timing=remember(drops) { RollTiming(drops.maxOf { it.grade }) }
+    val tint=Color(cases[drops.first().box].tint)
     val center by remember { derivedStateOf { progress.value.roundToInt() } }
     val landed by remember { derivedStateOf { progress.value == travel.toFloat() } }
     MotionEffect(drops.first().serial) {
         var previous = 0
-        progress.animateTo(travel.toFloat(), tween(4000, easing=CubicBezierEasing(.18f,.54f,.28f,1f))) {
+        progress.animateTo(travel.toFloat(), tween(timing.duration, easing=timing)) {
             // One click per crossing, regardless of the number of simultaneous rows.
             val current = value.roundToInt()
             if (current > previous) {
@@ -43,59 +69,66 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
                 click()
             }
         }
-        glow.animateTo(1f, tween(290))
-        delay(440)
+        glow.animateTo(1f, tween(260))
+        delay(300)
         done()
     }
-    Column(Modifier.weight(1f, fill=false).fillMaxWidth().padding(vertical=8.dp).graphicsLayer {
-        val enter=(progress.value/3f).coerceIn(0f,1f)
-        alpha=enter
-        scaleX=.91f+.09f*enter
-        scaleY=scaleX
-    },
-        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Marker()
-        drops.forEach { won ->
-            val strip = remember(won.serial) {
-                List(travel+2*side+1) { i ->
-                    if (i == travel+side) won else Item(0,won.box,cases[won.box].drawFinish(Random.Default,preview=true),0)
+    Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+        Column(Modifier.fillMaxWidth().padding(vertical=8.dp).graphicsLayer {
+            val enter=(progress.value/3f).coerceIn(0f,1f)
+            alpha=enter
+            scaleX=.91f+.09f*enter
+            scaleY=scaleX
+        },
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Marker()
+            drops.forEach { won ->
+                val strip = remember(won.serial) {
+                    List(travel+2*side+1) { i ->
+                        if (i == travel+side) won else Item(0,won.box,cases[won.box].drawFinish(Random.Default,preview=true),0)
+                    }
+                }
+                val accent = gradeColor(won.grade)
+                val step = if (multi) 122.dp else 178.dp
+                val rowSize = if (multi) Modifier.weight(1f,fill=false).heightIn(max=106.dp)
+                    else Modifier.weight(1f,fill=false).heightIn(max=264.dp)
+                Box(rowSize.fillMaxWidth().clipToBounds(),contentAlignment=Alignment.Center) {
+                    Box(Modifier.matchParentSize().graphicsLayer { alpha=glow.value }
+                        .background(Brush.radialGradient(listOf(accent.copy(.72f),Color.Transparent))))
+                    // Keep only nearby cards composed. Their identity stays stable as the strip moves.
+                    for (i in center..center+2*side) key(i) {
+                        val item = strip[i]
+                        val winner = i == travel+side
+                        val frame = Modifier.width(step-12.dp).offset {
+                            IntOffset(((i-side-progress.value)*step.toPx()).roundToInt(),0)
+                        }.graphicsLayer {
+                            val distance = i-side-progress.value
+                            val focus = (1f-abs(distance)).coerceIn(0f,1f)
+                            val approach=if(winner && won.grade>0) focus*focus else 0f
+                            val size=.89f+.065f*focus+.035f*approach+if(winner) (.045f-.035f*approach)*glow.value else 0f
+                            scaleX = size
+                            scaleY = size
+                            alpha = (.63f+.37f*focus)*(if(winner) 1f else 1f-.62f*glow.value)
+                        }.then(if(winner && landed) Modifier.border(3.dp,accent,round) else Modifier)
+                        if (multi) {
+                            val color = gradeColor(item.grade)
+                            Box(frame.fillMaxHeight().clip(round).background(panel)
+                                .background(Brush.verticalGradient(listOf(color.copy(.24f),Color.Transparent)))
+                                .border(1.dp,color.copy(.48f),round),contentAlignment=Alignment.Center) {
+                                Skin(item,Modifier.fillMaxSize().padding(5.dp))
+                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=6.dp)
+                                    .size(24.dp,3.dp).background(color,CircleShape))
+                            }
+                        } else Tile(item,"${cases[item.box].chance[item.grade]} %",frame)
+                    }
                 }
             }
-            val accent = gradeColor(won.grade)
-            val step = if (multi) 122.dp else 178.dp
-            val rowSize = if (multi) Modifier.weight(1f,fill=false).heightIn(max=106.dp)
-                else Modifier.weight(1f,fill=false).heightIn(max=264.dp)
-            Box(rowSize.fillMaxWidth().clipToBounds(),contentAlignment=Alignment.Center) {
-                Box(Modifier.matchParentSize().graphicsLayer { alpha=glow.value }
-                    .background(Brush.radialGradient(listOf(accent.copy(.72f),Color.Transparent))))
-                // Keep only nearby cards composed. Their identity stays stable as the strip moves.
-                for (i in center..center+2*side) key(i) {
-                    val item = strip[i]
-                    val winner = i == travel+side
-                    val frame = Modifier.width(step-12.dp).offset {
-                        IntOffset(((i-side-progress.value)*step.toPx()).roundToInt(),0)
-                    }.graphicsLayer {
-                        val distance = i-side-progress.value
-                        val focus = (1f-abs(distance)).coerceIn(0f,1f)
-                        val size = .89f + .065f*focus + if(winner) .045f*glow.value else 0f
-                        scaleX = size
-                        scaleY = size
-                        alpha = (.63f+.37f*focus)*(if(winner) 1f else 1f-.62f*glow.value)
-                    }.then(if(winner && landed) Modifier.border(3.dp,accent,round) else Modifier)
-                    if (multi) {
-                        val color = gradeColor(item.grade)
-                        Box(frame.fillMaxHeight().clip(round).background(panel)
-                            .background(Brush.verticalGradient(listOf(color.copy(.24f),Color.Transparent)))
-                            .border(1.dp,color.copy(.48f),round),contentAlignment=Alignment.Center) {
-                            Skin(item,Modifier.fillMaxSize().padding(5.dp))
-                            Box(Modifier.align(Alignment.BottomCenter).padding(bottom=6.dp)
-                                .size(24.dp,3.dp).background(color,CircleShape))
-                        }
-                    } else Tile(item,"${cases[item.box].chance[item.grade]} %",frame)
-                }
-            }
+            Marker()
         }
-        Marker()
+        // Carry the last light from the case across the cut into the moving strip.
+        Box(Modifier.matchParentSize().drawBehind {
+            spill(tint,(1f-progress.value/4f).coerceIn(0f,1f))
+        })
     }
 }
 
@@ -153,6 +186,18 @@ internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (I
     TextButton(close,Modifier.fillMaxWidth()) { Text("К кейсам") }
 }
 
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.spill(tint:Color,amount:Float) {
+    if(amount<=0f) return
+    val origin=Offset(center.x,center.y+size.width*.015f)
+    val radius=size.width*(.17f+.55f*amount)
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(.83f*amount),tint.copy(.55f*amount),
+        Color.Transparent),origin,radius),radius,origin)
+    scale(1f,.09f,origin) {
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(.73f*amount),Color.Transparent),
+            origin,radius),radius,origin)
+    }
+}
+
 // Stream only the current frame. The animation clock can skip late frames on slow devices.
 @Composable
 internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
@@ -160,12 +205,13 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
     val res=LocalContext.current.resources
     val tint=Color(cases[box].tint)
     val time=remember { Animatable(0f) }
+    val cue=LocalCue.current
     val done by rememberUpdatedState(finish)
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(Unit) {
         DataInputStream(res.openRawResource(listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp)[box]).buffered()).use { input ->
             var last=-1
-            snapshotFlow { (time.value*31).roundToInt() }.collect { index ->
+            snapshotFlow { (time.value*(openingFrames-1)).roundToInt() }.collect { index ->
                 if(index>last) {
                     frame=withContext(Dispatchers.IO) {
                         var bytes=ByteArray(0)
@@ -181,23 +227,29 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
         }
     }
     MotionEffect(Unit) {
-        time.animateTo(1f,tween(1120,easing=LinearEasing))
-        delay(90)
+        var last=0
+        time.animateTo(1f,tween(introMs,easing=LinearEasing)) {
+            val current=(value*(openingFrames-1)).roundToInt()
+            if(last<10 && current>=10) cue(11)
+            if(last<14 && current>=14) cue(12)
+            if(last<19 && current>=19) cue(13)
+            last=current
+        }
         done()
     }
-    val t=time.value
-    val light=((t-.35f)*2.5f).coerceIn(0f,1f)
-    Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.radialGradient(
-            listOf(tint.copy(.12f+.48f*light),Color.Transparent))))
+    val poster=listOf(R.drawable.unseal_start,R.drawable.start22,R.drawable.startawp)[box]
+    Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
+        val light=((time.value-.47f)*2.5f).coerceIn(0f,1f)
+        drawRect(Brush.radialGradient(listOf(tint.copy(.12f+.45f*light),Color.Transparent)))
+    },contentAlignment=Alignment.Center) {
         val layer=Modifier.fillMaxWidth().graphicsLayer {
-            scaleX=.96f+.11f*t
-            scaleY=scaleX
-            alpha=1f-.62f*((t-.87f)/.13f).coerceIn(0f,1f)
+            alpha=1f-((time.value-.90f)*10f).coerceIn(0f,1f)
         }
         frame?.let { Image(it,"Кейс открывается",layer) }
-            ?: Image(androidx.compose.ui.res.painterResource(listOf(R.drawable.unseal_start,R.drawable.start22,R.drawable.startawp)[box]),"Кейс открывается",layer)
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.radialGradient(
-            listOf(listOf(Color(0xffffefc1),Color(0xffc7ffff),Color(0xffefe1ff))[box].copy(.53f*light*light),tint.copy(.20f*light),Color.Transparent))))
+            ?: Image(androidx.compose.ui.res.painterResource(poster),"Кейс открывается",layer)
+        Box(Modifier.matchParentSize().drawBehind {
+            val x=((time.value-.63f)/.37f).coerceIn(0f,1f)
+            spill(tint,x*x*(3-2*x))
+        })
     }
 }

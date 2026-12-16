@@ -61,3 +61,27 @@ for name,duration,notes in [
  with wave.open('app/src/main/res/raw/'+name+'.wav','wb') as f:
   f.setparams((1,2,sr,0,'NONE','NONE'))
   f.writeframes(b''.join(struct.pack('<h',tone(i/sr)) for i in range(int(duration*sr))))
+
+# Distinct sprung latches and a short air swell as the lid lifts.
+def mechanical(name,duration,signal):
+ with wave.open('app/src/main/res/raw/'+name+'.wav','wb') as f:
+  f.setparams((1,2,sr,0,'NONE','NONE'))
+  f.writeframes(b''.join(struct.pack('<h',int(27000*math.tanh(signal(i/sr))*min(1,(duration-i/sr)*160))) for i in range(round(duration*sr))))
+for name,freq in [('clasp_left',790),('clasp_right',665)]:
+ def clasp(t):
+  total=0
+  for onset,pitch,weight in [(0,1.8,.46),(.024,1,.85),(.072,.53,.28)]:
+   u=t-onset
+   if u<0: continue
+   a=math.tau*u*freq*pitch
+   total+=weight*(random.uniform(-1,1)*math.exp(-u*230)+
+    (.6*math.sin(a)+.21*math.sin(2.42*a))*math.exp(-u*54)+.36*math.sin(.25*a)*math.exp(-u*36))
+  return total
+ mechanical(name,.19,clasp)
+air=0
+def lift(t):
+ global air
+ air=.87*air+.13*random.uniform(-1,1)
+ rise=math.exp(-((t-.42)/.24)**2)
+ return rise*(air*.85+.13*math.sin(math.tau*(70*t+64*t*t)))+.35*math.sin(math.tau*(66*t+2*(1-math.exp(-45*t))))*math.exp(-t*11)
+mechanical('lid_rise',.77,lift)

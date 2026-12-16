@@ -309,4 +309,21 @@ class InterfaceTest {
         ui.onNodeWithText("Подтвердить").performClick()
         ui.onNodeWithText("Здесь появятся ваши скины").assertExists()
     }
+
+    @Test fun allCaseMoviesMatchPlaybackClock() {
+        val res=ui.activity.resources
+        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp)) {
+            java.io.DataInputStream(res.openRawResource(id).buffered()).use { input ->
+                repeat(openingFrames) {
+                    val size=input.readInt()
+                    check(size in 12..500000)
+                    val bytes=ByteArray(size)
+                    input.readFully(bytes)
+                    check(String(bytes,0,4,Charsets.US_ASCII)=="RIFF")
+                    check(String(bytes,8,4,Charsets.US_ASCII)=="WEBP")
+                }
+                check(input.read()==-1)
+            }
+        }
+    }
 }

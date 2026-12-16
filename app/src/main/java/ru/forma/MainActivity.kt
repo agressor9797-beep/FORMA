@@ -68,7 +68,8 @@ class MainActivity : ComponentActivity() {
         val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()).build()
         val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare,R.raw.tick,R.raw.eclipse,
-            R.raw.navigate,R.raw.choose,R.raw.credit,R.raw.violet,R.raw.scarlet,R.raw.gilded).map { pool.load(this,it,1) }
+            R.raw.navigate,R.raw.choose,R.raw.credit,R.raw.violet,R.raw.scarlet,R.raw.gilded,
+            R.raw.clasp_left,R.raw.clasp_right,R.raw.lid_rise).map { pool.load(this,it,1) }
         setContent {
             DisposableEffect(Unit) { onDispose { pool.release() } }
             MaterialTheme(colorScheme = darkColorScheme(
