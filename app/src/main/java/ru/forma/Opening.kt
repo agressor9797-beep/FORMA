@@ -58,7 +58,7 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
         drops.forEach { won ->
             val strip = remember(won.serial) {
                 List(travel+2*side+1) { i ->
-                    if (i == travel+side) won else Item(0,won.box,ranges[gradeAt(Random.nextInt(9999))].random(),0)
+                    if (i == travel+side) won else Item(0,won.box,cases[won.box].drawFinish(Random.Default,preview=true),0)
                 }
             }
             val accent = gradeColor(won.grade)
@@ -91,7 +91,7 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
                             Box(Modifier.align(Alignment.BottomCenter).padding(bottom=6.dp)
                                 .size(24.dp,3.dp).background(color,CircleShape))
                         }
-                    } else Tile(item,"${chance[item.grade]} %",frame)
+                    } else Tile(item,"${cases[item.box].chance[item.grade]} %",frame)
                 }
             }
         }
@@ -155,14 +155,15 @@ internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (I
 
 // Stream only the current frame. The animation clock can skip late frames on slow devices.
 @Composable
-internal fun ColumnScope.Unseal(finish: ()->Unit) {
+internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
     val sample=if(LocalGraphics.current.quality==0) 2 else 1
     val res=LocalContext.current.resources
+    val tint=Color(cases[box].tint)
     val time=remember { Animatable(0f) }
     val done by rememberUpdatedState(finish)
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(Unit) {
-        DataInputStream(res.openRawResource(R.raw.unseal).buffered()).use { input ->
+        DataInputStream(res.openRawResource(if(box==0) R.raw.unseal else R.raw.unseal22).buffered()).use { input ->
             var last=-1
             snapshotFlow { (time.value*31).roundToInt() }.collect { index ->
                 if(index>last) {
@@ -188,15 +189,15 @@ internal fun ColumnScope.Unseal(finish: ()->Unit) {
     val light=((t-.35f)*2.5f).coerceIn(0f,1f)
     Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.radialGradient(
-            listOf(gold.copy(.12f+.48f*light),Color.Transparent))))
+            listOf(tint.copy(.12f+.48f*light),Color.Transparent))))
         val layer=Modifier.fillMaxWidth().graphicsLayer {
             scaleX=.96f+.11f*t
             scaleY=scaleX
             alpha=1f-.62f*((t-.87f)/.13f).coerceIn(0f,1f)
         }
         frame?.let { Image(it,"Кейс открывается",layer) }
-            ?: Image(androidx.compose.ui.res.painterResource(R.drawable.unseal_start),"Кейс открывается",layer)
+            ?: Image(androidx.compose.ui.res.painterResource(if(box==0) R.drawable.unseal_start else R.drawable.start22),"Кейс открывается",layer)
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.radialGradient(
-            listOf(Color(0xffffefc1).copy(.53f*light*light),gold.copy(.20f*light),Color.Transparent))))
+            listOf((if(box==0) Color(0xffffefc1) else Color(0xffc7ffff)).copy(.53f*light*light),tint.copy(.20f*light),Color.Transparent))))
     }
 }

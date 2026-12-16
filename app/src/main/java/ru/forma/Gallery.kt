@@ -64,38 +64,57 @@ private fun OpenButton(index: Int, balance: Long, open: (Int,Int) -> Unit) {
 }
 
 @Composable
-internal fun ColumnScope.Storefront(discovered: Boolean, balance: Long, state: LazyGridState, show: (Int)->Unit, open: (Int,Int)->Unit) {
-    val c = cases.first()
+internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered: Boolean, balance: Long, state: LazyGridState, show: (Int)->Unit, open: (Int,Int)->Unit) {
+    val c = cases[index]
+    val tint=Color(c.tint)
     LazyVerticalGrid(GridCells.Fixed(1),Modifier.weight(1f),state=state,
         verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(16.dp,6.dp,16.dp,20.dp)) {
         item { Text("Витрина",fontSize=28.sp,fontWeight=Bold) }
         item {
-            Column(Modifier.fillMaxWidth().casePanel(gold).ambience(true,hero=true).padding(14.dp)) {
-                Column(Modifier.fillMaxWidth().clickable { show(0) }) {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text(c.name,Modifier.weight(1f),fontSize=26.sp,fontWeight=Bold)
-                        Text("26 скинов  →",color=gold,fontWeight=Bold)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                cases.forEachIndexed { id,box ->
+                    val color=Color(box.tint)
+                    val active=id==index
+                    Row(Modifier.weight(1f).clip(round).background(if(active) color.copy(.14f) else panel)
+                        .border(1.dp,if(active) color else muted.copy(.18f),round)
+                        .clickable { if(active) show(id) else select(id) }.padding(9.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Image(painterResource(crates[id]),null,Modifier.weight(1f).height(48.dp))
+                        Column(Modifier.padding(start=8.dp,end=4.dp)) {
+                            Text(box.name,color=foreground,fontSize=16.sp,fontWeight=Bold)
+                            Text(credits(box.cost),color=color,fontSize=13.sp)
+                        }
                     }
-                    Image(painterResource(crates[0]),null,Modifier.fillMaxWidth().height(192.dp))
                 }
-                Spacer(Modifier.height(10.dp))
-                OpenButton(0,balance,open)
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().clickable { show(0) }.padding(vertical=4.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Text("Содержимое",Modifier.weight(1f),fontSize=20.sp,fontWeight=Bold)
-                Text("Все скины  →",color=gold)
+            Column(Modifier.fillMaxWidth().casePanel(tint).ambience(true,hero=true).padding(14.dp)) {
+                Column(Modifier.fillMaxWidth().clickable { show(index) }) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Кейс «${c.name}»",Modifier.weight(1f),fontSize=20.sp,fontWeight=Bold)
+                        Text("${c.finishes.size} скинов  →",color=tint,fontWeight=Bold)
+                    }
+                    Image(painterResource(crates[index]),null,Modifier.fillMaxWidth().height(170.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+                OpenButton(index,balance,open)
             }
         }
-        items(grades.size) { g ->
-            Row(Modifier.fillMaxWidth().casePanel(gradeColor(g)).prism(g).clickable { show(0) }
+        item {
+            Row(Modifier.fillMaxWidth().clickable { show(index) }.padding(vertical=4.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Text("Содержимое",Modifier.weight(1f),fontSize=20.sp,fontWeight=Bold)
+                Text("Все скины  →",color=tint)
+            }
+        }
+        items(c.ranges.size) { g ->
+            Row(Modifier.fillMaxWidth().casePanel(gradeColor(g)).prism(g).clickable { show(index) }
                 .padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
                 if(g==SECRET && !discovered) Mystery(Modifier.size(92.dp,42.dp))
-                else Skin(Item(0,0,ranges[g].last,0),Modifier.size(92.dp,42.dp))
+                else Skin(Item(0,index,c.ranges[g].last,0),Modifier.size(92.dp,42.dp))
                 GradeLabel(g,14.sp,Modifier.weight(1f).padding(start=10.dp))
-                Text("${groupChance[g]} %",fontSize=14.sp)
+                Text("${c.groupChance[g]} %",fontSize=14.sp)
             }
         }
     }
@@ -109,20 +128,20 @@ internal fun ColumnScope.CaseContents(discovered: Boolean, index: Int, balance: 
         IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"К витрине") }
         Text(c.name,fontWeight=Bold,fontSize=24.sp)
         Spacer(Modifier.weight(1f))
-        Text("26 скинов",color=muted)
+        Text("${c.finishes.size} скинов",color=muted)
     }
     LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),contentPadding=PaddingValues(16.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item(span={GridItemSpan(2)}) { Column { OpenButton(index,balance,open) } }
-        for(g in grades.indices) {
+        for(g in c.ranges.indices) {
             item(span={GridItemSpan(2)}) {
                 Row(Modifier.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("${grades[g]} · ${ranges[g].count()}",Modifier.weight(1f),color=gradeColor(g),fontWeight=Bold)
-                    Text("${groupChance[g]} %",color=muted)
+                    Text("${grades[g]} · ${c.ranges[g].count()}",Modifier.weight(1f),color=gradeColor(g),fontWeight=Bold)
+                    Text("${c.groupChance[g]} %",color=muted)
                 }
             }
-            items(ranges[g].count()) { offset ->
-                val item=Item(0,index,ranges[g].first+offset,0)
+            items(c.ranges[g].count()) { offset ->
+                val item=Item(0,index,c.ranges[g].first+offset,0)
                 if(g==SECRET && !discovered) {
                     Column(Modifier.fillMaxWidth().clip(round).background(panel).prism(g).padding(12.dp),
                         horizontalAlignment=Alignment.CenterHorizontally) {
@@ -131,7 +150,7 @@ internal fun ColumnScope.CaseContents(discovered: Boolean, index: Int, balance: 
                         GradeLabel(g,14.sp)
                         Text("Откроется после выпадения",color=muted,fontSize=12.sp)
                     }
-                } else Tile(item,"${chance[g]} %",Modifier.fillMaxWidth().clickable { inspect(item) })
+                } else Tile(item,"${c.chance[g]} %",Modifier.fillMaxWidth().clickable { inspect(item) })
             }
         }
     }
@@ -141,7 +160,7 @@ private val previews=LruCache<Int,ImageBitmap>(26)
 @Composable
 private fun skinBitmap(item: Item, full: Boolean): ImageBitmap {
     val resources=LocalContext.current.resources
-    val id=art[item.finish]
+    val id=art[item.box][item.finish]
     return remember(id,full) {
         if(full) ImageBitmap.imageResource(resources,id)
         else previews[id] ?: BitmapFactory.decodeResource(resources,id,
@@ -197,13 +216,17 @@ internal fun Tile(item: Item, tag: String, modifier: Modifier = Modifier) {
     }
 }
 
-private val finishes = listOf(
+private val finishes = listOf(listOf(
     R.drawable.p0, R.drawable.p1, R.drawable.p2, R.drawable.p3, R.drawable.p4,
     R.drawable.p5, R.drawable.p6, R.drawable.p7, R.drawable.p8, R.drawable.p9,
     R.drawable.p10, R.drawable.p11, R.drawable.p12, R.drawable.p13, R.drawable.p14,
     R.drawable.p15, R.drawable.p16, R.drawable.p17, R.drawable.p18, R.drawable.p19,
     R.drawable.p20, R.drawable.p21, R.drawable.p22, R.drawable.p23, R.drawable.p24, R.drawable.p25
-)
+),listOf(
+    R.drawable.gpaint0, R.drawable.gpaint1, R.drawable.gpaint2, R.drawable.gpaint3, R.drawable.gpaint4,
+    R.drawable.gpaint5, R.drawable.gpaint6, R.drawable.gpaint7, R.drawable.gpaint8, R.drawable.gpaint9,
+    R.drawable.gpaint10, R.drawable.gpaint11, R.drawable.gpaint12, R.drawable.gpaint13, R.drawable.gpaint14
+))
 
 @Composable
 private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean, setArt: (Boolean)->Unit) {
@@ -258,18 +281,18 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                 scaleX=zoomed*reveal
                 scaleY=zoomed*reveal
             }
-            if(artOnly) Image(painterResource(finishes[item.finish]),"Рисунок скина",
+            if(artOnly) Image(painterResource(finishes[item.box][item.finish]),"Рисунок скина",
                 view.fillMaxHeight(),contentScale=ContentScale.Fit)
             else key(item) {
                 // Keep both layers in fixed slots. Frame availability affects drawing only.
-                Skin(item,view.aspectRatio(2.85f).drawWithContent {
+                Skin(item,view.aspectRatio(if(item.box==0) 2.85f else 1.47f).drawWithContent {
                     if(!ready.value) drawContent()
                 },full=true)
                 if(use3D) {
                     val graphics=LocalGraphics.current
                     val phase=if(item.finish==BLACK_SUN) eclipsePhase() else null
                     AndroidView(
-                        factory={ ctx -> StudioView(ctx,item,finishes[item.finish],graphics) { ready.value=it } },
+                        factory={ ctx -> StudioView(ctx,item,finishes[item.box][item.finish],graphics) { ready.value=it } },
                         modifier=Modifier.matchParentSize(),
                         update={ it.move(Pose(turn,tilt,zoomed*reveal,shift.x,shift.y,phase?.value ?: 0f)) }
                     )
@@ -306,7 +329,7 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 listOf(accent.copy(.16f),bg,panel)))) {
                 if(special && g>=2) {
-                    Image(painterResource(finishes[item.finish]),null,Modifier.fillMaxSize()
+                    Image(painterResource(finishes[item.box][item.finish]),null,Modifier.fillMaxSize()
                         .graphicsLayer { alpha=.05f+flash*.33f; scaleX=1.2f-.2f*t; scaleY=scaleX },
                         contentScale=ContentScale.Crop)
                 }
@@ -331,7 +354,7 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                         Text(if(g==SECRET) "АК-47 | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
                         Text("${cases[item.box].name}  ·  № ${item.finish+1}",color=muted)
                         if(preview) {
-                            Text("Шанс выпадения ${chance[g]} %",color=foreground)
+                            Text("Шанс выпадения ${cases[item.box].chance[g]} %",color=foreground)
                             Text("${credits(item.copy(wear=1000).price)} — ${credits(item.price)}",color=gold)
                         } else {
                             Text(item.condition+" · "+String.format(Locale("ru"),"%.3f",item.wear/1000f),color=foreground)

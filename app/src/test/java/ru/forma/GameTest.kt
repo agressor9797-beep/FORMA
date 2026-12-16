@@ -6,13 +6,16 @@ import org.junit.Test
 
 class GameTest {
     @Test fun catalogAndOdds() {
-        assertEquals(1,cases.size)
-        assertEquals(26,cases.single().finishes.map { it.name }.distinct().size)
-        assertEquals(listOf(10,6,4,3,2,1),ranges.map { it.count() })
-        assertEquals((0..25).toList(),ranges.flatMap { it.toList() })
-        assertEquals(listOf(7991,1600,320,80,8,1),odds)
-        val tickets = (0..9999).map(::gradeAt)
-        assertEquals(odds,odds.indices.map { grade -> tickets.count { it==grade } })
+        assertEquals(listOf("АК-47","G22"),cases.map { it.name })
+        assertEquals(41,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
+        assertEquals(listOf(10,6,4,3,2,1),cases[0].ranges.map { it.count() })
+        assertEquals(listOf(6,4,2,2,1),cases[1].ranges.map { it.count() })
+        assertEquals(listOf(7991,1600,320,80,8,1),cases[0].odds)
+        assertEquals(listOf(7992,1600,320,80,8),cases[1].odds)
+        for(c in cases) {
+            val tickets=(0..9999).map(c::gradeAt)
+            assertEquals(c.odds,c.odds.indices.map { grade -> tickets.count { it==grade } })
+        }
     }
     @Test fun pricesDecreaseWithWear() {
         for(b in cases.indices) for(g in cases[b].finishes.indices) {
@@ -24,12 +27,32 @@ class GameTest {
         }
     }
     @Test fun expectedReturn() {
-        val expected = ranges.indices.sumOf { g ->
-            ranges[g].map { id ->
-                (0..1000).map { wear -> Item(0,0,id,wear).price }.average()
-            }.average() * odds[g] / 10000
+        cases.forEachIndexed { box,c ->
+            val expected = c.ranges.indices.sumOf { g ->
+                c.ranges[g].map { id ->
+                    (0..1000).map { wear -> Item(0,box,id,wear).price }.average()
+                }.average() * c.odds[g] / 10000
+            }
+            assertTrue(expected / c.cost in .84.. .88)
         }
-        assertTrue(expected / cases.single().cost in .84.. .88)
+    }
+
+    @Test fun g22MixedContractsAndOldProgress() {
+        val old=Game.decode("5000,2,0,0,0,0,0,5,1,0,0|2,0,25,90|1,0,14,230")
+        val next=old.openBatch(1,5,Random(12))
+        assertEquals(old.items,next.items.drop(5))
+        assertTrue(next.items.take(5).all { it.box==1 && it.grade<=EXCLUSIVE })
+        assertEquals(next,Game.decode(next.encode()))
+        assertEquals("Чёрное солнце",next.items[5].skin)
+        val mixed=Game(opened=5,items=(1..5).map { Item(it.toLong(),if(it<=3) 1 else 0,0,500) })
+        val rng=Random(87)
+        val results=List(500) { mixed.trade((1L..5L).toSet(),rng).items.single() }
+        assertEquals(setOf(0,1),results.map { it.box }.toSet())
+        assertTrue(results.all { it.grade==1 && it.skin.isNotBlank() })
+        val legendary=mixed.copy(items=mixed.items.map { it.copy(box=1,finish=12) })
+        val won=legendary.trade((1L..5L).toSet()).items.single()
+        assertEquals("Сапфировый скарабей",won.skin)
+        assertEquals(EXCLUSIVE,won.grade)
     }
 
     @Test fun migrate13() {
@@ -136,8 +159,8 @@ class GameTest {
             override fun nextBits(bitCount: Int)=0
             override fun nextInt(until: Int)=if(until==10000) 9999 else 0
         }
-        assertEquals(EXCLUSIVE,gradeAt(9998))
-        assertEquals(SECRET,gradeAt(9999))
+        assertEquals(EXCLUSIVE,cases[0].gradeAt(9998))
+        assertEquals(SECRET,cases[0].gradeAt(9999))
         val old=Game.decode("5000,50,0,0,0,0,0,4,1,0,0")
         assertFalse(old.discovered)
         val reward=old.open(0,finalTicket)

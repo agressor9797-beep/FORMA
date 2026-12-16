@@ -3,13 +3,37 @@ package ru.forma
 import kotlin.random.Random
 
 data class Finish(val name: String, val price: Int)
-data class Collection(val name: String, val cost: Int, val tint: Long, val finishes: List<Finish>)
+data class Collection(val name: String, val cost: Int, val tint: Long,
+                      val ranges: List<IntRange>, val odds: List<Int>, val finishes: List<Finish>) {
+    init {
+        require(ranges.size==odds.size && odds.sum()==10000)
+        require(ranges.flatten()==finishes.indices.toList())
+    }
+    private fun percent(points: Int, count: Int=1): String {
+        val text=String.format(java.util.Locale.ROOT,"%.3f",points/(100.0*count))
+            .trimEnd('0').trimEnd('.').replace('.',',')
+        return if(points*10%count==0) text else "≈ $text"
+    }
+    val groupChance=odds.map { percent(it) }
+    val chance=odds.mapIndexed { i,n -> percent(n,ranges[i].count()) }
+    fun gradeAt(ticket: Int): Int {
+        require(ticket in 0 until 10000)
+        var end=0
+        return odds.indices.first { end+=odds[it]; ticket<end }
+    }
+    fun drawFinish(random: Random,preview: Boolean=false): Int {
+        val limit=if(preview) odds.take(SECRET).sum() else 10000
+        return ranges[gradeAt(random.nextInt(limit))].random(random)
+    }
+}
 
 const val EXCLUSIVE = 4
 const val SECRET = 5
 const val BLACK_SUN = 25
 
-val cases = listOf(Collection("АК-47",250,0xFFFFB46C,listOf(
+val cases = listOf(Collection("АК-47",250,0xFFFFB46C,
+    listOf(0..9,10..15,16..19,20..22,23..24,BLACK_SUN..BLACK_SUN),
+    listOf(7991,1600,320,80,8,1),listOf(
     Finish("Орех",82), Finish("Метель",90), Finish("Лесник",94), Finish("Карбон",99),
     Finish("Песчаная буря",102), Finish("Опасная зона",106), Finish("Цифровой прилив",110),
     Finish("Патина",114), Finish("Высота",120), Finish("Тигровый след",128),
@@ -19,22 +43,18 @@ val cases = listOf(Collection("АК-47",250,0xFFFFB46C,listOf(
     Finish("Маска они",3100), Finish("Амурский страж",3500), Finish("Восстание феникса",4050),
     Finish("Нефритовый дракон",12000), Finish("Корона аметиста",14000),
     Finish("Чёрное солнце",47000)
+)),Collection("G22",300,0xFF67DFD5,
+    listOf(0..5,6..9,10..11,12..13,14..14),
+    listOf(7992,1600,320,80,8),listOf(
+    Finish("Дамаск",98), Finish("Саванна",108), Finish("Кракелюр",119),
+    Finish("Кобальт",129), Finish("Оранжевая смена",141), Finish("Зимняя тропа",155),
+    Finish("Малахит",340), Finish("Чёрное крыло",380), Finish("Фарфор",420), Finish("Апекс",480),
+    Finish("Пантера",1320), Finish("Карп кои",1600),
+    Finish("Полярный волк",3900), Finish("Красный сёгун",4800), Finish("Сапфировый скарабей",16500)
 )))
 val grades = listOf("Обычный","Редкий","Эпический","Легендарный","Эксклюзивный","Секретный")
-val ranges = listOf(0..9,10..15,16..19,20..22,23..24,BLACK_SUN..BLACK_SUN)
-val odds = listOf(7991,1600,320,80,8,1) // basis points
-val groupChance = listOf("79,91","16","3,2","0,8","0,08","0,01")
-val chance = listOf("7,991","≈ 2,667","0,8","≈ 0,267","0,04","0,01")
-
-fun gradeAt(ticket: Int): Int {
-    require(ticket in 0 until 10000)
-    var end = 0
-    return odds.indices.first { end += odds[it]; ticket < end }
-}
-fun drawFinish(random: Random): Int = ranges[gradeAt(random.nextInt(10000))].random(random)
-
 data class Item(val serial: Long, val box: Int, val finish: Int, val wear: Int) {
-    val grade get() = ranges.indexOfFirst { finish in it }
+    val grade get() = cases[box].ranges.indexOfFirst { finish in it }
     val skin get() = cases[box].finishes[finish].name
     val price get() = cases[box].finishes[finish].price.toLong() * (1500 - wear) / 1000
     val condition get() = when(wear) {
@@ -80,7 +100,7 @@ data class Game(
         copy(lastDay=day, gifts=gifts+1, balance=balance+DAILY) else this
 
     private fun award(box: Int, grade: Int, rng: Random): Game {
-        val prize = Item(opened+contracts,box,ranges[grade].random(rng),rng.nextInt(1001))
+        val prize = Item(opened+contracts,box,cases[box].ranges[grade].random(rng),rng.nextInt(1001))
         return copy(items = listOf(prize)+items, best=maxOf(best,grade))
     }
     fun open(box: Int, random: Random = Random.Default): Game = openBatch(box, 1, random)
@@ -90,7 +110,7 @@ data class Game(
         val cost = cases[box].cost.toLong() * count
         if (balance < cost) return this
         val drops = List(count) { i ->
-            Item(opened + contracts + i + 1, box, drawFinish(random), random.nextInt(1001))
+            Item(opened + contracts + i + 1, box, cases[box].drawFinish(random), random.nextInt(1001))
         }
         return copy(balance = balance - cost, opened = opened + count,
             items = drops.reversed() + items, best = maxOf(best, drops.maxOf { it.grade }))

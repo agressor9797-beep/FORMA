@@ -221,4 +221,28 @@ class InterfaceTest {
         ui.onNodeWithText("Оставить в инвентаре").performClick()
         ui.onNodeWithText("4 750 кр.").assertExists()
     }
+
+    @Test fun g22SwitchInspectOpenAndSell() {
+        ui.onNodeWithText("G22").performClick()
+        ui.onNodeWithText("15 скинов  →").assertExists()
+        ui.onNodeWithText("Содержимое").performClick()
+        ui.onNodeWithText("Дамаск").performClick()
+        ui.onNodeWithText("Шанс выпадения 13,32 %").assertExists()
+        ui.onNodeWithText("Рисунок").performClick()
+        ui.onNodeWithContentDescription("Рисунок скина").assertExists()
+        ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
+        ui.onNodeWithText("×3").performClick()
+        ui.onNodeWithText("Открыть ×3   ·   900 кр.").performClick()
+        ui.mainClock.advanceTimeBy(6750)
+        ui.onNodeWithText("Выигрыши · 3").assertExists()
+        ui.onNodeWithText("4 100 кр.").assertExists()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onAllNodesWithText("G22").assertCountEquals(3)
+        ui.onAllNodesWithText("G22")[0].performClick()
+        ui.onNodeWithText("Продать за",substring=true).performClick()
+        ui.onNodeWithText("Инвентарь · 2").assertExists()
+        ui.onNodeWithText("Кейсы").performClick()
+        ui.onNodeWithText("АК-47").performClick()
+        ui.onNodeWithText("26 скинов  →").assertExists()
+    }
 }

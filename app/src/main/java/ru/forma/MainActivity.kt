@@ -34,14 +34,18 @@ internal val disabledSurface = Color(0xff293240)
 internal val gold = Color(0xffffb56d)
 internal val round = RoundedCornerShape(18.dp)
 internal val rarity = listOf(0xff619bff,0xffbb87ff,0xffff78cc,0xffff6868,0xffffc64b,0xffffeca7).map { Color(it) }
-internal val crates = listOf(R.drawable.case47)
-internal val art = listOf(
+internal val crates = listOf(R.drawable.case47,R.drawable.case22)
+internal val art = listOf(listOf(
     R.drawable.ak0, R.drawable.ak1, R.drawable.ak2, R.drawable.ak3, R.drawable.ak4,
     R.drawable.ak5, R.drawable.ak6, R.drawable.ak7, R.drawable.ak8, R.drawable.ak9,
     R.drawable.ak10, R.drawable.ak11, R.drawable.ak12, R.drawable.ak13, R.drawable.ak14,
     R.drawable.ak15, R.drawable.ak16, R.drawable.ak17, R.drawable.ak18, R.drawable.ak19,
     R.drawable.ak20, R.drawable.ak21, R.drawable.ak22, R.drawable.ak23, R.drawable.ak24, R.drawable.ak25
-)
+),listOf(
+    R.drawable.gskin0, R.drawable.gskin1, R.drawable.gskin2, R.drawable.gskin3, R.drawable.gskin4,
+    R.drawable.gskin5, R.drawable.gskin6, R.drawable.gskin7, R.drawable.gskin8, R.drawable.gskin9,
+    R.drawable.gskin10, R.drawable.gskin11, R.drawable.gskin12, R.drawable.gskin13, R.drawable.gskin14
+))
 
 internal fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."
 
@@ -112,6 +116,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
     var results by remember { mutableStateOf<List<Item>?>(null) }
     var selected by remember { mutableStateOf<Item?>(null) }
     var detail by remember { mutableStateOf<Int?>(null) }
+    var featured by remember { mutableIntStateOf(0) }
     val storefront = rememberLazyGridState()
     val view = LocalView.current
 
@@ -191,7 +196,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
                         Text("«${cases[drops.first().box].name}»  ×${drops.size}", fontSize=22.sp, fontWeight=Bold)
                         key(drops.first().serial) {
                             var intro by remember { mutableStateOf(true) }
-                            if(intro) Unseal { intro=false }
+                            if(intro) Unseal(drops.first().box) { intro=false }
                             else Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center) {
                                 Wheel(drops, { play(3) }, ::reveal)
                             }
@@ -203,7 +208,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
                 } else if (results!=null) {
                     BatchResults(results!!, game, { play(6); selected=it }, ::openCase, { results=null })
                 } else if (detail == null) {
-                    Storefront(game.discovered,game.balance, storefront, { play(5); detail=it }, ::openCase)
+                    Storefront(featured,{ featured=it; play(5) },game.discovered,game.balance, storefront, { play(5); detail=it }, ::openCase)
                 } else {
                     CaseContents(game.discovered,detail!!, game.balance, { play(5); detail=null }, ::openCase) { play(6); selected=it }
                 }
@@ -329,7 +334,7 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
         containerColor=panel, titleContentColor=foreground, textContentColor=muted,
         onDismissRequest={confirm=false},
         title={Text("Подтвердить обмен?")},
-        text={Text("Будут списаны 5 скинов на сумму ${credits(chosen.sumOf { it.price })}. Результат — ${grades[grade+1].lowercase()} скин со случайным износом. Все скины следующей редкости равновероятны. Отменить обмен нельзя.")},
+        text={Text("Будут списаны 5 скинов на сумму ${credits(chosen.sumOf { it.price })}. Результат — ${grades[grade+1].lowercase()} скин со случайным износом. Коллекция выбирается случайно по одному из пяти предметов, затем все скины следующей редкости этой коллекции равновероятны. Отменить обмен нельзя.")},
         confirmButton={TextButton({
             confirm=false
             val result=game.trade(ids)
