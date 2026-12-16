@@ -9,7 +9,7 @@ class ProgressTest {
         val old=Game.decode("4370,50,2,7,1900,0,0,5,0,0,0|52,2,14,910|51,1,7,152")
         assertEquals(4370L,old.balance)
         assertEquals(12,old.level)
-        assertEquals(3,old.progress.seen.countOneBits())
+        assertEquals(3,old.progress.seen.bitCount())
         assertFalse(old.audio)
         val next=old.collectLevel()
         assertEquals(6020L,next.balance)
@@ -41,6 +41,23 @@ class ProgressTest {
         assertEquals(complete.balance+5000,reward.balance)
         assertSame(reward,reward.collectAlbum(2))
         assertTrue(reward.items.isEmpty())
+    }
+    @Test fun completeNewAlbumWithoutOverwritingOldBits() {
+        val old=Game.decode("900000,5,0,0,0,0,0,4,1,0,0#72057594037927935,7,1,0,0,0,0,0/5/5/214,770,1|5,2,14,120")
+        assertEquals(56,old.progress.seen.bitCount())
+        assertSame(old,old.collectAlbum(3))
+        val full=marketItems.filter { it.box==3 }.fold(old) { state,item ->
+            Game.decode(state.buy(item,400).sell(state.nextId).encode())
+        }
+        assertEquals(81,full.progress.seen.bitCount())
+        assertEquals(old.items,full.items)
+        assertEquals(old.progress.locks,full.progress.locks)
+        assertEquals(old.progress.stars,full.progress.stars)
+        val reward=full.collectAlbum(3)
+        assertEquals(15,reward.progress.medals)
+        assertEquals(full.balance+5000,reward.balance)
+        assertEquals(reward,Game.decode(reward.encode()))
+        assertSame(reward,reward.collectAlbum(3))
     }
     @Test fun freeCooldown() {
         val g=Game(balance=0).freeCase(1000)

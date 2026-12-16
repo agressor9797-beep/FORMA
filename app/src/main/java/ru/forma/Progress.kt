@@ -1,16 +1,17 @@
 package ru.forma
 
 import kotlin.random.Random
+import java.math.BigInteger
 
 const val DAY = 86_400_000L
 val catalog = cases.flatMapIndexed { b,c -> c.finishes.indices.map { Item(0,b,it,500) } }
 val Item.code get() = box*100+finish
-// Permanent bit offsets in the save format for AK, G22 and AWP.
-private val offsets=intArrayOf(0,26,41)
-val Item.bit get() = 1L shl (offsets[box]+finish)
+// Permanent bit offsets in the save format for AK, G22, AWP and M4. Keep these stable across releases.
+private val offsets=intArrayOf(0,26,41,56)
+val Item.albumIndex get() = offsets[box]+finish
 data class Deal(val code:Int,val amount:Long,val day:Long)
 data class Progress(
-    val seen:Long=0, val medals:Int=0, val paidLevel:Int=1, val extra:Long=0,
+    val seen:BigInteger=BigInteger.ZERO, val medals:Int=0, val paidLevel:Int=1, val extra:Long=0,
     val freeAt:Long=0, val battles:Long=0, val wins:Long=0, val attempts:Long=0,
     val stars:Set<Long> = emptySet(), val locks:Set<Long> = emptySet(),
     val deals:List<Deal> = emptyList()
@@ -21,9 +22,11 @@ data class Progress(
     companion object {
         fun decode(raw:String):Progress {
             val a=raw.split("/")
-            val h=a[0].split(",").map(String::toLong)
+            // 2.0–2.1 wrote the same decimal field as a Long.
+            val seen=a[0].substringBefore(',').toBigInteger()
+            val h=a[0].substringAfter(',').split(",").map(String::toLong)
             fun ids(i:Int)=a[i].split(",").mapNotNull { it.toLongOrNull() }.toSet()
-            return Progress(h[0],h[1].toInt(),h[2].toInt(),h[3],h[4],h[5],h[6],h[7],ids(1),ids(2),
+            return Progress(seen,h[0].toInt(),h[1].toInt(),h[2],h[3],h[4],h[5],h[6],ids(1),ids(2),
                 a[3].split(";").filter { it.isNotEmpty() }.map {
                     val (code,amount,day)=it.split(",")
                     Deal(code.toInt(),amount.toLong(),day.toLong())
@@ -39,7 +42,7 @@ fun Game.collectLevel()=if(levelPrize<=0) this else copy(balance=balance+levelPr
 fun Game.collectAlbum(box:Int):Game {
     val mask=1 shl box
     if(box !in cases.indices || progress.medals and mask!=0 ||
-        catalog.any { it.box==box && progress.seen and it.bit==0L }) return this
+        catalog.any { it.box==box && !progress.seen.testBit(it.albumIndex) }) return this
     return copy(balance=balance+5000,progress=progress.copy(medals=progress.medals or mask))
 }
 fun Game.mark(id:Long,lock:Boolean):Game {
@@ -50,7 +53,7 @@ fun Game.mark(id:Long,lock:Boolean):Game {
 fun Game.removeItems(ids:Set<Long>)=copy(items=items.filterNot { it.serial in ids },
     progress=progress.copy(stars=progress.stars-ids,locks=progress.locks-ids))
 fun Game.receive(drops:List<Item>)=copy(items=drops+items,best=maxOf(best,drops.maxOf { it.grade }),
-    progress=progress.copy(seen=drops.fold(progress.seen) { bits,item -> bits or item.bit }))
+    progress=progress.copy(seen=drops.fold(progress.seen) { bits,item -> bits.setBit(item.albumIndex) }))
 val Game.nextId get()=opened+contracts+progress.extra+1
 fun Game.freeCase(now:Long,rng:Random=Random.Default):Game {
     if(now<progress.freeAt) return this

@@ -74,7 +74,7 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
         item { Text("Витрина",fontSize=28.sp,fontWeight=Bold) }
         item {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-              val width=((maxWidth-20.dp)/3).coerceAtLeast(108.dp)
+              val width=((maxWidth-30.dp)/4).coerceAtLeast(84.dp)
               val tabs=rememberLazyListState()
               LaunchedEffect(index) { tabs.animateScrollToItem(index) }
               LazyRow(state=tabs,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -87,7 +87,7 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
                         .clickable { if(active) show(id) else select(id) }.padding(9.dp),
                         horizontalAlignment=Alignment.CenterHorizontally) {
                         Image(painterResource(crates[id]),null,Modifier.fillMaxWidth().height(45.dp))
-                        Text(box.name,color=foreground,fontSize=16.sp,fontWeight=Bold)
+                        Text(box.name,color=foreground,fontSize=14.sp,fontWeight=Bold,maxLines=1)
                         Text(credits(box.cost),color=color,fontSize=13.sp)
                     }
                 }
@@ -253,6 +253,12 @@ private val finishes = listOf(listOf(
     R.drawable.apaint0, R.drawable.apaint1, R.drawable.apaint2, R.drawable.apaint3, R.drawable.apaint4,
     R.drawable.apaint5, R.drawable.apaint6, R.drawable.apaint7, R.drawable.apaint8, R.drawable.apaint9,
     R.drawable.apaint10, R.drawable.apaint11, R.drawable.apaint12, R.drawable.apaint13, R.drawable.apaint14
+),listOf(
+    R.drawable.mpaint0, R.drawable.mpaint1, R.drawable.mpaint2, R.drawable.mpaint3, R.drawable.mpaint4,
+    R.drawable.mpaint5, R.drawable.mpaint6, R.drawable.mpaint7, R.drawable.mpaint8, R.drawable.mpaint9,
+    R.drawable.mpaint10, R.drawable.mpaint11, R.drawable.mpaint12, R.drawable.mpaint13, R.drawable.mpaint14,
+    R.drawable.mpaint15, R.drawable.mpaint16, R.drawable.mpaint17, R.drawable.mpaint18, R.drawable.mpaint19,
+    R.drawable.mpaint20, R.drawable.mpaint21, R.drawable.mpaint22, R.drawable.mpaint23, R.drawable.mpaint24
 ))
 
 @Composable

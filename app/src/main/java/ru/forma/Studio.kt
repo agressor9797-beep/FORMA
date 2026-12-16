@@ -153,7 +153,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glEnable(GL_DEPTH_TEST)
         glClearColor(0f,0f,0f,0f)
         // Each chunk uses 16-bit indices and nine signed shorts per vertex.
-        val bytes=res.openRawResource(listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp)[item.box]).use { it.readBytes() }
+        val bytes=res.openRawResource(listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4)[item.box]).use { it.readBytes() }
         val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
         data.put(bytes).rewind()
         fun upload(target: Int,size: Int): Int {
@@ -186,7 +186,11 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glUniform1i(uniform("wearMap"),1)
         glUniform1f(uniform("wear"),item.wear/1000f)
         val i=item.finish
-        if(item.box==1 || item.box==2) {
+        if(item.box==3) {
+            val trim=if(i>=23) 3f else 2f
+            glUniform3f(uniform("material"),if(i in listOf(0,3,5,7,9,13,15)) 0f else 1f,trim,trim)
+            glUniform1f(uniform("polish"),if(i in listOf(0,4,8,10,14,23,24)) .9f else if(i<10) .24f else .62f)
+        } else if(item.box==1 || item.box==2) {
             val trim=if(i==14 || (item.box==1 && i==13)) 3f else 2f
             glUniform3f(uniform("material"),if(i in listOf(0,2,4,7,9)) 0f else 1f,trim,trim)
             glUniform1f(uniform("polish"),if(i in listOf(0,3,6,14)) .9f else if(i<6) .24f else .62f)

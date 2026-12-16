@@ -116,7 +116,7 @@ private fun ColumnScope.Album(game:Game,save:(Game)->Unit,inspect:(Item)->Unit) 
     var box by remember { mutableIntStateOf(0) }
     Chips(boxNames,box) { box=it }
     val list=catalog.filter { it.box==box }
-    val count=list.count { game.progress.seen and it.bit!=0L }
+    val count=list.count { game.progress.seen.testBit(it.albumIndex) }
     val medal=game.progress.medals and (1 shl box)!=0
     Panel(Color(cases[box].tint)) {
         Text("${if(medal) "★ " else ""}${boxNames[box]}   ·   $count / ${list.size}   ·   ${100*count/list.size}%",fontWeight=Bold)
@@ -129,7 +129,7 @@ private fun ColumnScope.Album(game:Game,save:(Game)->Unit,inspect:(Item)->Unit) 
         LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(10.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             items(list) { item ->
-                val found=game.progress.seen and item.bit!=0L
+                val found=game.progress.seen.testBit(item.albumIndex)
                 if(!found && item.grade==SECRET) Mystery(Modifier.height(175.dp))
                 else Tile(item.copy(wear=0),if(found) "✓ Получен" else "Нет",Modifier.alpha(if(found) 1f else .62f)
                     .clickable { inspect(item.copy(wear=0)) })
@@ -349,7 +349,7 @@ internal fun ColumnScope.Club(game:Game,now:Long,save:(Game)->Unit,inspect:(Item
                             }
                         }
                     }
-                    val hints=listOf("","Цены дня и история сделок","${game.progress.seen.countOneBits()} из ${catalog.size} скинов","Шанс получить дорогой скин","Поединок с виртуальным соперником")
+                    val hints=listOf("","Цены дня и история сделок","${game.progress.seen.bitCount()} из ${catalog.size} скинов","Шанс получить дорогой скин","Поединок с виртуальным соперником")
                     val colors=listOf(gold,mint,gold,lilac,coral)
                     listOf(1,2,3,4).forEach { n ->
                         Box(Modifier.clip(round).clickable { page=n }) {

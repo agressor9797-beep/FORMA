@@ -28,10 +28,10 @@ G22 — игровое название. Для рендеров и трёхме
 
 ## Анимация открытия в версии 2.1
 
-Сцены и движение камеры создаёт `art/opening.py` в Blender 4.3 с Cycles и шрифтом DejaVu Sans Bold. Упаковка требует Python и Pillow. Запускайте из корня проекта в Bash. Индексы 0, 1, 2 соответствуют АК-47, G22 и AWP.
+Сцены и движение камеры создаёт `art/opening.py` в Blender 4.3 с Cycles и шрифтом DejaVu Sans Bold. Упаковка требует Python и Pillow. Запускайте из корня проекта в Bash. Индексы 0, 1, 2, 3 соответствуют АК-47, G22, AWP и M4A1-S.
 
 ```bash
-for i in 0 1 2; do
+for i in 0 1 2 3; do
   dir=$(mktemp -d)
   blender -b -t 3 -P art/opening.py -- "$i" "$dir" {0..39}
   python3 art/pack_opening.py "$i" "$dir"
@@ -39,3 +39,7 @@ done
 ```
 
 Звуки защёлок и подъёма крышки синтезирует `art/chimes.py`. Игра запускает их на кадрах 10, 14 и 19 соответственно.
+
+## Коллекция M4A1-S в версии 2.2
+
+M4A1-S — игровое название. В основе стилизованной 3D-модели лежит [M4A1 от 3DModelsCC0, публикация Nisu на OpenGameArt](https://opengameart.org/content/m4a1-assault-rifle) по лицензии [CC0](https://creativecommons.org/publicdomain/zero/1.0/). В Blender подготовлены сглаживание, фаски, развёртка и материалы. Изображения для карточек используют ту же геометрию, что и интерактивный осмотр. 25 текстур для FORMA созданы с помощью ImageGen. Красный кейс и 40 кадров анимации созданы в Blender.

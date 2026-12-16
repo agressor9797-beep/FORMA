@@ -226,12 +226,14 @@ class InterfaceTest {
 
     @Test fun awpSwitchInspectOpenAndSell() = checkCollection("AWP","Разлом",400)
 
-    private fun checkCollection(name: String,first: String,cost: Int) {
+    @Test fun m4SwitchInspectOpenAndSell() = checkCollection("M4A1-S","Мраморная ночь",500,25,"7,992")
+
+    private fun checkCollection(name: String,first: String,cost: Int,count:Int=15,chance:String="13,32") {
         ui.onNodeWithText(name).performClick()
-        ui.onNodeWithText("15 скинов  →").assertExists()
+        ui.onNodeWithText("$count скинов  →").assertExists()
         ui.onNodeWithText("Содержимое").performClick()
         ui.onNodeWithText(first).performClick()
-        ui.onNodeWithText("Шанс выпадения 13,32 %").assertExists()
+        ui.onNodeWithText("Шанс выпадения $chance %").assertExists()
         ui.onNodeWithText("Рисунок").performClick()
         ui.onNodeWithContentDescription("Рисунок скина").assertExists()
         ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
@@ -312,7 +314,7 @@ class InterfaceTest {
 
     @Test fun allCaseMoviesMatchPlaybackClock() {
         val res=ui.activity.resources
-        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp)) {
+        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4)) {
             java.io.DataInputStream(res.openRawResource(id).buffered()).use { input ->
                 repeat(openingFrames) {
                     val size=input.readInt()

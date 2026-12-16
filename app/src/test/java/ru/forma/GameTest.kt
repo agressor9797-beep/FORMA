@@ -6,8 +6,8 @@ import org.junit.Test
 
 class GameTest {
     @Test fun catalogAndOdds() {
-        assertEquals(listOf("АК-47","G22","AWP"),cases.map { it.name })
-        assertEquals(56,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
+        assertEquals(listOf("АК-47","G22","AWP","M4A1-S"),cases.map { it.name })
+        assertEquals(81,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
         assertEquals(listOf(10,6,4,3,2,1),cases[0].ranges.map { it.count() })
         assertEquals(listOf(6,4,2,2,1),cases[1].ranges.map { it.count() })
         assertEquals(listOf(7991,1600,320,80,8,1),cases[0].odds)
@@ -15,6 +15,10 @@ class GameTest {
         assertEquals(400,cases[2].cost)
         assertEquals(cases[1].ranges,cases[2].ranges)
         assertEquals(cases[1].odds,cases[2].odds)
+        assertEquals(500,cases[3].cost)
+        assertEquals(listOf(10,6,4,3,2),cases[3].ranges.map { it.count() })
+        assertEquals(cases[1].odds,cases[3].odds)
+        assertEquals(81,catalog.map { it.albumIndex }.distinct().size)
         for(c in cases) {
             val tickets=(0..9999).map(c::gradeAt)
             assertEquals(c.odds,c.odds.indices.map { grade -> tickets.count { it==grade } })

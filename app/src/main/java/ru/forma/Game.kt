@@ -59,6 +59,17 @@ val cases = listOf(Collection("АК-47",250,0xFFFFB46C,
     Finish("Цунами",450), Finish("Ядовитый взгляд",510), Finish("Хронометр",560), Finish("Звёздный филин",640),
     Finish("Танец журавлей",1760), Finish("Огненный рык",2130),
     Finish("Ледяной змей",5200), Finish("Лунная песнь",6400), Finish("Небесный монарх",22000)
+)),Collection("M4A1-S",500,0xFFFF887B,
+    listOf(0..9,10..15,16..19,20..22,23..24),
+    listOf(7992,1600,320,80,8),listOf(
+    Finish("Мраморная ночь",165), Finish("Мшистый склон",180), Finish("Гжель",190),
+    Finish("Терракота",198), Finish("Титан",205), Finish("Листопад",212),
+    Finish("Белая тундра",220), Finish("Карьер",228), Finish("Изолинии",240), Finish("Киноварь",260),
+    Finish("Бирюзовая вязь",560), Finish("Абиссаль",610), Finish("Умка",650),
+    Finish("Роза ветров",690), Finish("Финишная прямая",730), Finish("Золотой кои",800),
+    Finish("Взгляд ягуара",1920), Finish("Алый демон",2200), Finish("Морфо",2520), Finish("Громовой ворон",2800),
+    Finish("Кракен",6200), Finish("Огненный лев",7000), Finish("Песец",8100),
+    Finish("Траурная корона",24000), Finish("Пегас",28000)
 )))
 val grades = listOf("Обычный","Редкий","Эпический","Легендарный","Эксклюзивный","Секретный")
 data class Item(val serial: Long, val box: Int, val finish: Int, val wear: Int) {
@@ -152,7 +163,7 @@ data class Game(
             if(h.size==11) return Game(h[0],h[1],items,h[2],h[3],h[4],h[5],h[6],
                 h[7].toInt(),h[8]==1L,h[9].toInt(),h[10],
                 if('#' in rows.first()) Progress.decode(rows.first().substringAfter('#'))
-                else Progress(seen=items.fold(if(h[7]>=SECRET) 1L shl BLACK_SUN else 0L) { bits,item -> bits or item.bit }))
+                else Progress(seen=items.fold(java.math.BigInteger.valueOf(if(h[7]>=SECRET) 1L shl BLACK_SUN else 0L)) { bits,item -> bits.setBit(item.albumIndex) }))
             // Versions 1.0–1.3 stored a grade instead of a finish ID.
             val costs = listOf(250,500,850,1250,2000,375,1500)
             val factors = listOf(35L,65L,115L,230L,550L,1200L)
