@@ -17,7 +17,7 @@ class StudioTest {
     private val res get()=ApplicationProvider.getApplicationContext<Context>().resources
 
     @Test fun allMeshChunksHaveValidLightingAndIndices() {
-        for(id in listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4)) {
+        for(id in listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4,R.raw.studiode)) {
             val data=ByteBuffer.wrap(res.openRawResource(id).use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
             var lo=255
             var hi=0
@@ -46,10 +46,17 @@ class StudioTest {
             assertTrue(opts.outWidth>0 && opts.outHeight>0)
             return opts.outWidth to opts.outHeight
         }
-        listOf(R.drawable.patina0,R.drawable.patina1,R.drawable.patina2,R.drawable.patina3).forEachIndexed { i,id ->
+        listOf(R.drawable.patina0,R.drawable.patina1,R.drawable.patina2,R.drawable.patina3,R.drawable.patina4).forEachIndexed { i,id ->
             val mask=size(id)
             assertEquals(cases[i].finishes.size,art[i].size)
             art[i].forEach { assertEquals(mask,size(it)) }
+        }
+    }
+    @Test fun eglConfigAlwaysTerminated() {
+        for(samples in listOf(0,2,4)) {
+            val attributes=studioConfig(samples)
+            assertEquals(1,attributes.size%2)
+            assertEquals(android.opengl.EGL14.EGL_NONE,attributes.last())
         }
     }
 }

@@ -7,8 +7,8 @@ from PIL import Image
 
 variant=int(argv[1])
 res=Path('app/src/main/res')
-movie=('unseal','unseal22','unsealawp','unsealm4')[variant]
-poster=('unseal_start','start22','startawp','startm4')[variant]
+movie=('unseal','unseal22','unsealawp','unsealm4','unsealde')[variant]
+poster=('unseal_start','start22','startawp','startm4','startde')[variant]
 data=bytearray()
 for n in range(40):
     frame=Image.open(Path(argv[2])/f'{n:02}.png')

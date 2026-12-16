@@ -27,6 +27,9 @@ def put(path,unit):
     return t
 
 def materials(b,i):
+    if b==4:
+        t=3 if i in (14,16,17,18) else 2
+        return (int(i not in (0,2,4,6,7,10,12)),t,t),(.91 if i in (2,6,8,12,14,17,18,19) else .31 if i<8 else .62)
     if b==0:
         return (int(i not in [0,3,5,8]),int(i not in [0,2,4,8,11,15]),3 if i in [18,23,24,25] else 2),(.95 if i in [3,7,11,13,23,24,25] else .24 if i<10 else .62)
     if b==3:
@@ -55,9 +58,9 @@ p['wearMap']=1
 p['paint']=0
 ctx.enable(gl.DEPTH_TEST)
 def render(b,subset=None,yaw=5,pitch=-9,wear=0.,scale=2):
-    mesh,paint,skin,count=[('','p','ak',26),('22','gpaint','gskin',15),('awp','apaint','askin',15),('m4','mpaint','mskin',25)][b]
+    mesh,paint,skin,count=[('','p','ak',26),('22','gpaint','gskin',15),('awp','apaint','askin',15),('m4','mpaint','mskin',25),('de','dpaint','dskin',20)][b]
     parts=list(geometry(mesh))
-    w,h=[(1800,630),(1440,980),(1800,640),(1560,580)][b]
+    w,h=[(1800,630),(1440,980),(1800,640),(1560,580),(1440,980)][b]
     fb=ctx.simple_framebuffer((w*scale,h*scale),components=4)
     fb.use()
     pose(yaw,pitch)
@@ -80,6 +83,6 @@ def render(b,subset=None,yaw=5,pitch=-9,wear=0.,scale=2):
     for part in parts:part.release()
     fb.release()
 if __name__=='__main__':
-    sample=[[1,21,25],[2,11,14],[0,11,14],[0,18,23]]
-    for b in range(4):
+    sample=[[1,21,25],[2,11,14],[0,11,14],[0,18,23],[2,18,19]]
+    for b in ([4] if '--de' in sys.argv else range(5)):
         render(b,[0] if '--masks' in sys.argv else sample[b] if '--sample' in sys.argv else None,scale=1 if '--sample' in sys.argv else 2)

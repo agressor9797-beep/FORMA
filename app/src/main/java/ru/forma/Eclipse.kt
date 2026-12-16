@@ -48,7 +48,7 @@ internal fun Mystery(modifier: Modifier) {
 }
 
 @Composable
-internal fun EclipseBanner() {
+internal fun EclipseBanner(box:Int) {
     val arrival=remember { Animatable(0f) }
     MotionEffect(Unit) { arrival.animateTo(1f,tween(1650,easing=LinearEasing)) }
     val t=arrival.value
@@ -58,7 +58,7 @@ internal fun EclipseBanner() {
     }.background(Brush.horizontalGradient(listOf(Color.Transparent,
         gold.copy(.08f+.32f*sin(PI*t).toFloat().coerceAtLeast(0f)),Color.Transparent))),
         contentAlignment=Alignment.Center) {
-        Text("СОЛНЕЧНОЕ ЗАТМЕНИЕ",style=TextStyle(brush=spectrum(),fontSize=14.sp,
+        Text(if(box==4) "ПОЖИРАТЕЛЬ МИРОВ" else "СОЛНЕЧНОЕ ЗАТМЕНИЕ",style=TextStyle(brush=spectrum(),fontSize=14.sp,
             fontWeight=Bold,letterSpacing=1.6.sp))
     }
 }
@@ -71,7 +71,14 @@ private val goldMask=ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
 
 @Composable
 internal fun Modifier.molten(item: Item, bitmap: ImageBitmap): Modifier {
-    if(item.finish!=BLACK_SUN) return this
+    if(item.grade!=SECRET) return this
+    val violet=item.box==4
+    val veins=remember(violet) {
+        if(!violet) goldMask else ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+            0f,0f,0f,0f,255f, 0f,0f,0f,0f,255f, 0f,0f,0f,0f,255f,
+            0f,-2.4f,2.4f,0f,-48f
+        )))
+    }
     val phase=eclipsePhase()
     val layer=remember { Paint() }
     return drawWithContent {
@@ -87,12 +94,12 @@ internal fun Modifier.molten(item: Item, bitmap: ImageBitmap): Modifier {
         val canvas=drawContext.canvas
         canvas.saveLayer(Rect(x,y,x+w,y+h),layer)
         drawImage(bitmap,dstOffset=IntOffset(x.roundToInt(),y.roundToInt()),
-            dstSize=IntSize(w.roundToInt(),h.roundToInt()),colorFilter=goldMask)
+            dstSize=IntSize(w.roundToInt(),h.roundToInt()),colorFilter=veins)
         val colors=List(41) { i ->
             val wave=(.5+.5*cos(2*PI*(i/10.0-t*2))).pow(3).toFloat()
-            lerp(Color(0xffff6a00),Color(0xfffff5aa),wave).copy(alpha=.13f+.28f*pulse+.58f*wave)
+            lerp(if(violet) Color(0xff7822ff) else Color(0xffff6a00),if(violet) Color(0xffffbfff) else Color(0xfffff5aa),wave).copy(alpha=.13f+.28f*pulse+.58f*wave)
         }
-        drawRect(Brush.radialGradient(colors,Offset(x+w*.6f,y+h*.28f),w*.72f),blendMode=BlendMode.SrcIn)
+        drawRect(Brush.radialGradient(colors,Offset(x+w*(if(violet) .46f else .6f),y+h*(if(violet) .24f else .28f)),w*.72f),blendMode=BlendMode.SrcIn)
         canvas.restore()
     }
 }

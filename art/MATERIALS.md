@@ -28,10 +28,10 @@ G22 — игровое название. Для рендеров и трёхме
 
 ## Анимация открытия в версии 2.1
 
-Сцены и движение камеры создаёт `art/opening.py` в Blender 4.3 с Cycles и шрифтом DejaVu Sans Bold. Упаковка требует Python и Pillow. Запускайте из корня проекта в Bash. Индексы 0, 1, 2, 3 соответствуют АК-47, G22, AWP и M4A1-S.
+Сцены и движение камеры создаёт `art/opening.py` в Blender 4.3 с Cycles и шрифтом DejaVu Sans Bold. Упаковка требует Python и Pillow. Запускайте из корня проекта в Bash. Индексы 0, 1, 2, 3, 4 соответствуют АК-47, G22, AWP, M4A1-S и Desert Eagle.
 
 ```bash
-for i in 0 1 2 3; do
+for i in 0 1 2 3 4; do
   dir=$(mktemp -d)
   blender -b -t 3 -P art/opening.py -- "$i" "$dir" {0..39}
   python3 art/pack_opening.py "$i" "$dir"
@@ -61,3 +61,7 @@ python3 art/bake_studio.py "$src" app/src/main/res/raw
 python3 art/catalog.py app/src/main/res/drawable-nodpi --masks
 python3 art/catalog.py app/src/main/res/drawable-nodpi
 ```
+
+## Desert Eagle в версии 2.4
+
+Использована игровая модель [Desert Eagle автора SirDraco65 на OpenGameArt](https://opengameart.org/content/desert-eagle-0) по лицензии [CC0](https://creativecommons.org/publicdomain/zero/1.0/). В Blender подготовлены материалы и координаты текстур. Все 20 рисунков созданы для FORMA с помощью ImageGen. Изображения и карту износа можно повторно отрисовать из studiode.bin скриптом catalog.py с флагом --de. У «Пожирателя миров» отдельная фиолетовая анимация в карточке и шейдере.

@@ -6,8 +6,8 @@ import org.junit.Test
 
 class GameTest {
     @Test fun catalogAndOdds() {
-        assertEquals(listOf("АК-47","G22","AWP","M4A1-S"),cases.map { it.name })
-        assertEquals(81,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
+        assertEquals(listOf("АК-47","G22","AWP","M4A1-S","Desert Eagle"),cases.map { it.name })
+        assertEquals(101,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
         assertEquals(listOf(10,6,4,3,2,1),cases[0].ranges.map { it.count() })
         assertEquals(listOf(6,4,2,2,1),cases[1].ranges.map { it.count() })
         assertEquals(listOf(7991,1600,320,80,8,1),cases[0].odds)
@@ -18,7 +18,7 @@ class GameTest {
         assertEquals(500,cases[3].cost)
         assertEquals(listOf(10,6,4,3,2),cases[3].ranges.map { it.count() })
         assertEquals(cases[1].odds,cases[3].odds)
-        assertEquals(81,catalog.map { it.albumIndex }.distinct().size)
+        assertEquals(101,catalog.map { it.albumIndex }.distinct().size)
         for(c in cases) {
             val tickets=(0..9999).map(c::gradeAt)
             assertEquals(c.odds,c.odds.indices.map { grade -> tickets.count { it==grade } })
@@ -182,12 +182,12 @@ class GameTest {
         assertEquals(EXCLUSIVE,cases[0].gradeAt(9998))
         assertEquals(SECRET,cases[0].gradeAt(9999))
         val old=Game.decode("5000,50,0,0,0,0,0,4,1,0,0")
-        assertFalse(old.discovered)
+        assertFalse(old.discovered(0))
         val reward=old.open(0,finalTicket)
         assertEquals("Чёрное солнце",reward.items.single().skin)
         assertEquals(SECRET,reward.items.single().grade)
         val sold=Game.decode(reward.sell(51).encode())
-        assertTrue(sold.discovered)
+        assertTrue(sold.discovered(0))
         assertTrue(sold.items.isEmpty())
         val batch=Game().openBatch(0,5,finalTicket)
         assertTrue(batch.items.all { it.finish==BLACK_SUN })
@@ -204,5 +204,21 @@ class GameTest {
         }
         assertEquals(6,rewardCues.distinct().size)
         assertEquals(6,revealLengths.distinct().size)
+    }
+    @Test fun desertEagleDiscoveryIsIndependent() {
+        assertEquals(450,cases[4].cost)
+        assertEquals(listOf(8,5,3,2,1,1),cases[4].ranges.map { it.count() })
+        assertEquals(cases[0].odds,cases[4].odds)
+        val rng=object:Random() {
+            override fun nextBits(bitCount:Int)=0
+            override fun nextInt(until:Int)=if(until==10000) 9999 else 0
+        }
+        val game=Game().open(4,rng)
+        assertEquals("Пожиратель миров",game.items.single().skin)
+        val restored=Game.decode(game.sell(1).encode())
+        assertTrue(restored.discovered(4))
+        assertFalse(restored.discovered(0))
+        assertFalse(Game().open(0,rng).discovered(4))
+        assertTrue(restored.open(0,rng).discovered(0))
     }
 }

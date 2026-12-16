@@ -110,6 +110,13 @@ internal class StudioView(context: Context, private val item: Item, private val 
     }
 }
 
+// Android requires an EGL_NONE terminator, including for the fallback config.
+internal fun studioConfig(samples:Int) = intArrayOf(
+    EGL_RENDERABLE_TYPE,EGL_OPENGL_ES2_BIT,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,
+    EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,16
+) + if(samples>0) intArrayOf(EGL_SAMPLE_BUFFERS,1,EGL_SAMPLES,samples,EGL_NONE)
+    else intArrayOf(EGL_NONE)
+
 private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val item: Item,val paint: Int,val sample: Int) {
     private var display=EGL_NO_DISPLAY
     private var window=EGL_NO_SURFACE
@@ -124,10 +131,13 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
     private fun prepare() {
         display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
         check(eglInitialize(display,null,0,null,0))
-        val attributes=intArrayOf(EGL_RENDERABLE_TYPE,EGL_OPENGL_ES2_BIT,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,
-            EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,16)
         val configs=arrayOfNulls<EGLConfig>(1)
-        check(eglChooseConfig(display,attributes,0,configs,0,1,IntArray(1),0) && configs[0]!=null)
+        fun choose(samples:Int):Boolean {
+            val count=IntArray(1)
+            return eglChooseConfig(display,studioConfig(samples),0,configs,0,1,count,0) &&
+                count[0]>0 && configs[0]!=null
+        }
+        check((sample==1 && choose(4)) || (sample==2 && choose(2)) || choose(0))
         context=eglCreateContext(display,configs[0],EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,2,EGL_NONE),0)
         window=eglCreateWindowSurface(display,configs[0],surface,intArrayOf(EGL_NONE),0)
         check(context!=EGL_NO_CONTEXT && window!=EGL_NO_SURFACE && eglMakeCurrent(display,window,window,context))
@@ -153,7 +163,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glEnable(GL_DEPTH_TEST)
         glClearColor(0f,0f,0f,0f)
         // Each chunk uses 16-bit indices and nine signed shorts plus two lighting bytes per vertex.
-        val bytes=res.openRawResource(listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4)[item.box]).use { it.readBytes() }
+        val bytes=res.openRawResource(listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4,R.raw.studiode)[item.box]).use { it.readBytes() }
         val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
         data.put(bytes).rewind()
         fun upload(target: Int,size: Int): Int {
@@ -190,9 +200,14 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         }
         glUniform1i(uniform("paint"),0)
         glUniform1i(uniform("wearMap"),1)
+        glUniform1f(uniform("voidEye"),if(item.box==4 && item.grade==SECRET) 1f else 0f)
         glUniform1f(uniform("wear"),item.wear/1000f)
         val i=item.finish
-        if(item.box==3) {
+        if(item.box==4) {
+            val trim=if(i in listOf(14,16,17,18)) 3f else 2f
+            glUniform3f(uniform("material"),if(i in listOf(0,2,4,6,7,10,12)) 0f else 1f,trim,trim)
+            glUniform1f(uniform("polish"),if(i in listOf(2,6,8,12,14,17,18,19)) .91f else if(i<8) .31f else .62f)
+        } else if(item.box==3) {
             val trim=if(i>=23) 3f else 2f
             glUniform3f(uniform("material"),if(i in listOf(0,3,5,7,9,13,15)) 0f else 1f,trim,trim)
             glUniform1f(uniform("polish"),if(i in listOf(0,4,8,10,14,23,24)) .9f else if(i<10) .24f else .62f)
@@ -215,7 +230,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         Matrix.setRotateM(matrix,0,p.pitch,1f,0f,0f)
         Matrix.rotateM(matrix,0,p.yaw,0f,1f,0f)
-        glUniform1f(uniform("eclipse"),if(item.finish==BLACK_SUN) p.phase else -1f)
+        glUniform1f(uniform("eclipse"),if(item.grade==SECRET) p.phase else -1f)
         glUniformMatrix4fv(uniform("rotation"),1,false,matrix,0)
         glUniform4f(uniform("framing"),p.zoom,p.zoom*w/h,p.x*2/w,-p.y*2/h)
         parts.forEach { part ->

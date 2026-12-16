@@ -149,7 +149,7 @@ internal fun RepeatButton(index: Int, count: Int, balance: Long, open: () -> Uni
 }
 
 @Composable
-internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (Item)->Unit,
+internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (Item)->Unit, sell:(Long)->Unit,
     open: (Int,Int)->Unit, close: ()->Unit) {
     val arrival=remember(drops) { Animatable(0f) }
     val longest=revealLengths[drops.maxOf { it.grade }]
@@ -157,8 +157,18 @@ internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (I
     val index = drops.first().box
     val ids = drops.mapTo(mutableSetOf()) { it.serial }
     val kept = game.items.filter { it.serial in ids }
-    val owned = kept.map { it.serial }
-    if(drops.any { it.grade==SECRET }) EclipseBanner()
+    val owned=kept.associateBy { it.serial }
+    var pending by remember(drops) { mutableStateOf<Long?>(null) }
+    owned[pending]?.let { item ->
+        AlertDialog(onDismissRequest={pending=null},containerColor=panel,
+            title={Text("Продать «${item.skin}»?")},
+            text={Text("Экземпляр №${item.serial}  ·  ${item.condition}")},
+            confirmButton={TextButton({pending=null; sell(item.serial)},enabled=item.serial !in game.progress.locks) {
+                Text("Продать за ${credits(item.price)}")
+            }},
+            dismissButton={TextButton({pending=null}) { Text("Отмена") }})
+    }
+    if(drops.any { it.grade==SECRET }) EclipseBanner(index)
     Text("Выигрыши · ${drops.size}",Modifier.padding(horizontal=18.dp),fontSize=24.sp,fontWeight=Bold)
     Text("${cases[index].name}  ·  В инвентаре на ${credits(kept.sumOf { it.price })}",
         Modifier.padding(horizontal=18.dp,vertical=6.dp),color=muted)
@@ -168,17 +178,27 @@ internal fun ColumnScope.BatchResults(drops: List<Item>, game: Game, inspect: (I
             val color = gradeColor(item.grade)
             val available = item.serial in owned
             val t=(arrival.value*longest/revealLengths[item.grade]).coerceAtMost(1f)
-            Row(Modifier.fillMaxWidth().arrival(item.grade,t).clip(round).background(panel).radiance(item.grade,t)
-                .background(Brush.horizontalGradient(listOf(color.copy(.18f),Color.Transparent)))
-                .border(1.dp,color.copy(.32f),round).prism(item.grade).clickable(enabled=available) { inspect(item) }
-                .padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                Skin(item,Modifier.fillMaxWidth(.32f).height(62.dp))
-                Column(Modifier.weight(1f).padding(start=12.dp)) {
-                    GradeLabel(item.grade,12.sp)
-                    Text(item.skin,fontWeight=Bold)
-                    Text(if(available) credits(item.price) else "Продано",color=muted,fontSize=14.sp)
+            val locked=item.serial in game.progress.locks
+            // Keep the tap target stationary while the content animates.
+            Column(Modifier.fillMaxWidth().clip(round).background(panel).border(1.dp,color.copy(.36f),round).prism(item.grade)) {
+                Row(Modifier.fillMaxWidth().clickable(enabled=available) { inspect(item) }
+                    .arrival(item.grade,t).radiance(item.grade,t)
+                    .background(Brush.horizontalGradient(listOf(color.copy(.18f),Color.Transparent)))
+                    .padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Skin(item,Modifier.fillMaxWidth(.32f).height(62.dp))
+                    Column(Modifier.weight(1f).padding(start=12.dp)) {
+                        GradeLabel(item.grade,12.sp)
+                        Text(item.skin,fontWeight=Bold)
+                        Text(if(available) credits(item.price) else "Продано",color=muted,fontSize=14.sp)
+                    }
                 }
-                if(available) Text("→",color=color)
+                if(available) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                    TextButton({inspect(item)},Modifier.weight(1f)) { Text("Осмотреть") }
+                    TextButton({pending=item.serial},Modifier.weight(1f),enabled=!locked,
+                        colors=ButtonDefaults.textButtonColors(disabledContentColor=muted)) {
+                        Text(if(locked) "Защищено" else "Продать")
+                    }
+                }
             }
         }
     }
@@ -209,7 +229,7 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
     val done by rememberUpdatedState(finish)
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(Unit) {
-        DataInputStream(res.openRawResource(listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4)[box]).buffered()).use { input ->
+        DataInputStream(res.openRawResource(listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde)[box]).buffered()).use { input ->
             var last=-1
             snapshotFlow { (time.value*(openingFrames-1)).roundToInt() }.collect { index ->
                 if(index>last) {
@@ -237,7 +257,7 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
         }
         done()
     }
-    val poster=listOf(R.drawable.unseal_start,R.drawable.start22,R.drawable.startawp,R.drawable.startm4)[box]
+    val poster=listOf(R.drawable.unseal_start,R.drawable.start22,R.drawable.startawp,R.drawable.startm4,R.drawable.startde)[box]
     Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
         val light=((time.value-.47f)*2.5f).coerceIn(0f,1f)
         drawRect(Brush.radialGradient(listOf(tint.copy(.12f+.45f*light),Color.Transparent)))

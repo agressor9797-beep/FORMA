@@ -314,7 +314,7 @@ class InterfaceTest {
 
     @Test fun allCaseMoviesMatchPlaybackClock() {
         val res=ui.activity.resources
-        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4)) {
+        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde)) {
             java.io.DataInputStream(res.openRawResource(id).buffered()).use { input ->
                 repeat(openingFrames) {
                     val size=input.readInt()
@@ -327,5 +327,39 @@ class InterfaceTest {
                 check(input.read()==-1)
             }
         }
+    }
+    @Test fun threeDropsInspectAndSell() = checkBatch(3)
+    @Test fun fiveDropsInspectAndSell() = checkBatch(5)
+
+    @Test fun originalCaseBatchInspectAndSell() = checkBatch(3,false)
+
+    private fun checkBatch(count:Int,desert:Boolean=true) {
+        if(desert) {
+            ui.onNodeWithText("DE").performClick()
+            ui.onNodeWithText("Кейс «Desert Eagle»").assertExists()
+        }
+        ui.onNodeWithText("×$count").performClick()
+        ui.onNodeWithText("Открыть ×$count",substring=true).performClick()
+        if(count==3) ui.onNodeWithText("Пропустить").performClick()
+        else ui.mainClock.advanceTimeBy(6750)
+        fun saved()=Game.decode(ui.activity.getSharedPreferences("forma",0).getString("game",null)!!)
+        val original=saved()
+        ui.onAllNodesWithText("Осмотреть").assertCountEquals(count)
+        ui.onAllNodesWithText("Осмотреть")[count-1].performScrollTo().performClick()
+        ui.onNodeWithText("Предмет №$count").assertExists()
+        ui.onNodeWithText("В 2D").performClick()
+        ui.onNodeWithText("В 3D").performClick()
+        ui.onNodeWithText("Продать за",substring=true).performClick()
+        ui.onNodeWithText("Продано").assertExists()
+        ui.onAllNodesWithText("Продать")[0].performScrollTo().performClick()
+        ui.onNodeWithText("Продать за",substring=true).performClick()
+        ui.onAllNodesWithText("Продано").assertCountEquals(2)
+        val final=saved()
+        org.junit.Assert.assertEquals(count-2,final.items.size)
+        org.junit.Assert.assertEquals(original.balance+original.items.first().price+original.items.last().price,final.balance)
+        ui.onAllNodesWithText("Осмотреть")[0].performScrollTo().performClick()
+        ui.onNodeWithText("Защитить").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
+        ui.onNodeWithText("Защищено").assertIsNotEnabled()
     }
 }

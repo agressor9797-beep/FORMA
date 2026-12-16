@@ -6,8 +6,8 @@ import java.math.BigInteger
 const val DAY = 86_400_000L
 val catalog = cases.flatMapIndexed { b,c -> c.finishes.indices.map { Item(0,b,it,500) } }
 val Item.code get() = box*100+finish
-// Permanent bit offsets in the save format for AK, G22, AWP and M4. Keep these stable across releases.
-private val offsets=intArrayOf(0,26,41,56)
+// Permanent bit offsets in the save format for AK, G22, AWP, M4 and Desert Eagle. Keep these stable across releases.
+private val offsets=intArrayOf(0,26,41,56,81)
 val Item.albumIndex get() = offsets[box]+finish
 data class Deal(val code:Int,val amount:Long,val day:Long)
 data class Progress(

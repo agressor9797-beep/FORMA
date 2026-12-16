@@ -34,7 +34,7 @@ internal val disabledSurface = Color(0xff293240)
 internal val gold = Color(0xffffb56d)
 internal val round = RoundedCornerShape(18.dp)
 internal val rarity = listOf(0xff619bff,0xffbb87ff,0xffff78cc,0xffff6868,0xffffc64b,0xffffeca7).map { Color(it) }
-internal val crates = listOf(R.drawable.case47,R.drawable.case22,R.drawable.caseawp,R.drawable.casem4)
+internal val crates = listOf(R.drawable.case47,R.drawable.case22,R.drawable.caseawp,R.drawable.casem4,R.drawable.casede)
 internal val art = listOf(listOf(
     R.drawable.ak0, R.drawable.ak1, R.drawable.ak2, R.drawable.ak3, R.drawable.ak4,
     R.drawable.ak5, R.drawable.ak6, R.drawable.ak7, R.drawable.ak8, R.drawable.ak9,
@@ -55,6 +55,11 @@ internal val art = listOf(listOf(
     R.drawable.mskin10, R.drawable.mskin11, R.drawable.mskin12, R.drawable.mskin13, R.drawable.mskin14,
     R.drawable.mskin15, R.drawable.mskin16, R.drawable.mskin17, R.drawable.mskin18, R.drawable.mskin19,
     R.drawable.mskin20, R.drawable.mskin21, R.drawable.mskin22, R.drawable.mskin23, R.drawable.mskin24
+),listOf(
+    R.drawable.dskin0, R.drawable.dskin1, R.drawable.dskin2, R.drawable.dskin3, R.drawable.dskin4,
+    R.drawable.dskin5, R.drawable.dskin6, R.drawable.dskin7, R.drawable.dskin8, R.drawable.dskin9,
+    R.drawable.dskin10, R.drawable.dskin11, R.drawable.dskin12, R.drawable.dskin13, R.drawable.dskin14,
+    R.drawable.dskin15, R.drawable.dskin16, R.drawable.dskin17, R.drawable.dskin18, R.drawable.dskin19
 ))
 
 internal fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."
@@ -228,11 +233,11 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
                         }
                     }
                 } else if (results!=null) {
-                    BatchResults(results!!, game, { play(6); selected=it }, ::openCase, { results=null })
+                    BatchResults(results!!, game, { play(6); selected=it }, { play(7); save(game.sell(it)) }, ::openCase, { results=null })
                 } else if (detail == null) {
-                    Storefront(featured,{ featured=it; play(5) },game.discovered,game.balance, storefront, { play(5); detail=it }, ::openCase)
+                    Storefront(featured,{ featured=it; play(5) },game.discovered(featured),game.balance, storefront, { play(5); detail=it }, ::openCase)
                 } else {
-                    CaseContents(game.discovered,detail!!, game.balance, { play(5); detail=null }, ::openCase) { play(6); selected=it }
+                    CaseContents(game.discovered(detail!!),detail!!, game.balance, { play(5); detail=null }, ::openCase) { play(6); selected=it }
                 }
             }
         }

@@ -70,6 +70,16 @@ val cases = listOf(Collection("АК-47",250,0xFFFFB46C,
     Finish("Взгляд ягуара",1920), Finish("Алый демон",2200), Finish("Морфо",2520), Finish("Громовой ворон",2800),
     Finish("Кракен",6200), Finish("Огненный лев",7000), Finish("Песец",8100),
     Finish("Траурная корона",24000), Finish("Пегас",28000)
+)),Collection("Desert Eagle",450,0xFFFFCF70,
+    listOf(0..7,8..12,13..15,16..17,18..18,19..19),
+    listOf(7991,1600,320,80,8,1),listOf(
+    Finish("Графит",148), Finish("Песчаник",157), Finish("Холодная сталь",169), Finish("Олива",180),
+    Finish("Ржавчина",189), Finish("Городской камуфляж",201), Finish("Воронёный металл",216), Finish("Белый шум",230),
+    Finish("Малахитовая жила",510), Finish("Неоновый шторм",552), Finish("Красный карбон",585),
+    Finish("Самурай",660), Finish("Арктический лёд",720),
+    Finish("Ядовитая кобра",1750), Finish("Золотой инквизитор",2110), Finish("Кровавая роза",2460),
+    Finish("Императорский дракон",5700), Finish("Гнев Анубиса",7000),
+    Finish("Золотой император",22500), Finish("Пожиратель миров",85000)
 )))
 val grades = listOf("Обычный","Редкий","Эпический","Легендарный","Эксклюзивный","Секретный")
 data class Item(val serial: Long, val box: Int, val finish: Int, val wear: Int) {
@@ -105,7 +115,10 @@ data class Game(
     val archiveValue: Long = 0,
     val progress: Progress = Progress()
 ) {
-    val discovered get() = best>=SECRET
+    fun discovered(box:Int):Boolean {
+        val secret=cases[box].ranges.getOrNull(SECRET) ?: return false
+        return progress.seen.testBit(Item(0,box,secret.first,0).albumIndex)
+    }
     val bankrupt get() = balance < cases.minOf { it.cost }
     val goals get() = listOf(
         Goal("Первый кейс", opened, 1),
@@ -160,10 +173,14 @@ data class Game(
                 val (id,box,finish,wear) = it.split(',')
                 Item(id.toLong(),box.toInt(),finish.toInt(),wear.toInt())
             }
-            if(h.size==11) return Game(h[0],h[1],items,h[2],h[3],h[4],h[5],h[6],
-                h[7].toInt(),h[8]==1L,h[9].toInt(),h[10],
-                if('#' in rows.first()) Progress.decode(rows.first().substringAfter('#'))
-                else Progress(seen=items.fold(java.math.BigInteger.valueOf(if(h[7]>=SECRET) 1L shl BLACK_SUN else 0L)) { bits,item -> bits.setBit(item.albumIndex) }))
+            if(h.size==11) {
+                val progress = if('#' in rows.first()) Progress.decode(rows.first().substringAfter('#'))
+                    else Progress(seen=java.math.BigInteger.valueOf(if(h[7]>=SECRET) 1L shl BLACK_SUN else 0L))
+                // Restore missing album entries from owned items before they can be sold.
+                val seen = items.fold(progress.seen) { bits,item -> bits.setBit(item.albumIndex) }
+                return Game(h[0],h[1],items,h[2],h[3],h[4],h[5],h[6],
+                    h[7].toInt(),h[8]==1L,h[9].toInt(),h[10],progress.copy(seen=seen))
+            }
             // Versions 1.0–1.3 stored a grade instead of a finish ID.
             val costs = listOf(250,500,850,1250,2000,375,1500)
             val factors = listOf(35L,65L,115L,230L,550L,1200L)

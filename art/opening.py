@@ -23,6 +23,7 @@ if variant==0: black=mat((.018,.021,.029),.4);body=mat((.065,.07,.085));rim=mat(
 if variant==1: black=mat((.018,.021,.029),.4);body=mat((.035,.095,.135));rim=mat((.12,.23,.3),.8);steel=mat((.62,.72,.84),.88,.24);orange=mat((.012,.6,.62),.32);light=mat((.08,.87,1),0,.38,5)
 if variant==2: black=mat((.018,.021,.029),.4);body=mat((.082,.055,.15));rim=mat((.24,.16,.34),.8);steel=mat((.62,.72,.84),.88,.24);orange=mat((.58,.24,.98),.32);light=mat((.63,.27,1),0,.38,5)
 if variant==3: black=mat((.018,.021,.029),.4);body=mat((.14,.021,.027));rim=mat((.38,.095,.07),.8);steel=mat((.62,.72,.84),.88,.24);orange=mat((.92,.075,.038),.32);light=mat((1,.17,.06),0,.38,5)
+if variant==4: black=mat((.018,.021,.029),.4);body=mat((.029,.032,.039));rim=mat((.63,.35,.08),.8);steel=mat((.62,.72,.84),.88,.24);orange=mat((1,.59,.105),.87);light=mat((1,.66,.17),0,.38,5)
 def root(loc):
  o=b.data.objects.new('pivot',None);s.collection.objects.link(o);o.location=loc;return o
 base=root((0,0,0));lid=root((0,1.14,0));lid.parent=base
@@ -61,6 +62,12 @@ if variant==0: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.locatio
 if variant==1: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.location=(.98,-1.14,.6);o.data.body="22";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=1.44;o.data.extrude=.01;o.data.materials.append(orange)
 if variant==2: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.location=(.98,-1.14,.6);o.data.body="AWP";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=.91;o.data.extrude=.01;o.data.materials.append(orange)
 if variant==3: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.location=(.98,-1.14,.6);o.data.body="M4A1-S";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=.52;o.data.extrude=.01;o.data.materials.append(orange)
+if variant==4: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.location=(.98,-1.14,.6);o.data.body="DESERT\nEAGLE";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=.57;o.data.extrude=.01;o.data.materials.append(orange)
+if variant==4:
+ b.ops.object.text_add()
+ o=b.context.object;o.parent=lid;o.location=(-.8,-1.14,.616)
+ o.data.body="DE";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
+ o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=1.26;o.data.extrude=.01;o.data.materials.append(black)
 locks=[]
 for i in [-1,1]:
  x=1.39*i
@@ -82,12 +89,14 @@ if variant==0: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25
 if variant==1: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=56
 if variant==2: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=50;base.scale.x=1.32
 if variant==3: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=50;base.scale.x=1.15
+if variant==4: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=50;base.scale.x=.95
 for pos,power,size,col in [((-4,-3,6),640,4,(1,.9,.81)),((2,3,4),950,3,(.65,.76,1)),((5,-3,1),440,2,(1,.75,.51)),((-3,-4,.2),130,2,(.73,.8,1))]:
  l=b.data.lights.new('soft','AREA');l.energy=power;l.size=size;l.color=col;place(l,pos,(0,0,0))
 if variant==0: l=b.data.lights.new('glow','POINT');l.color=(1,.25,.025);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
 if variant==1: l=b.data.lights.new('glow','POINT');l.color=(.03,.78,1);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
 if variant==2: l=b.data.lights.new('glow','POINT');l.color=(.6,.17,1);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
 if variant==3: l=b.data.lights.new('glow','POINT');l.color=(1,.055,.03);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
+if variant==4: l=b.data.lights.new('glow','POINT');l.color=(1,.46,.085);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
 def smooth(x):
  x=min(1,max(0,x));return x*x*(3-2*x)
 s.render.resolution_x=720

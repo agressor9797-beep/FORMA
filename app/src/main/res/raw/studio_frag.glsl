@@ -9,6 +9,7 @@ uniform sampler2D wearMap;
 uniform float wear;
 uniform float polish;
 uniform float eclipse;
+uniform float voidEye;
 
 // Reflection of an elongated studio light. Lacquer resolves narrower highlights.
 float panel(vec2 p,vec2 extent,float blur) {
@@ -77,15 +78,23 @@ void main(){
     vec3 hot=max(lit-.81,0.);
     lit=min(lit,vec3(.81))+hot/(1.+hot*5.);
     if(eclipse>=0.0 && uv.z>0.5 && uv.z<1.5) {
-        vec3 stone=pigment;
-        float veins=smoothstep(.04,.48,stone.r-stone.b);
-        float pulse=.5+.5*cos(12.56637*eclipse);
-        float distanceFromSun=length(vec2(local.x-.19,local.y-.15));
-        float front=.5+.5*cos(6.283185*(distanceFromSun*2.8+stone.g*.21-eclipse*2.));
-        float flow=front*front*front;
-        vec3 fire=mix(vec3(1.,.31,.015),vec3(1.,.95,.49),flow);
-        lit=mix(lit,fire,veins*(.3+.6*flow)) + veins*fire*(.18+.48*pulse+.44*flow);
-        lit+=vec3(.21,.084,.012)*pulse*smoothstep(.12,1.,stone.r);
+        if(voidEye>.5) {
+            float pulse=.5+.5*cos(12.56637*eclipse);
+            float wave=.5+.5*cos(6.283185*(length((st-.5)*vec2(5.,1.))*1.6-eclipse*2.));
+            float energy=smoothstep(.08,.6,pigment.b-pigment.g);
+            lit+=vec3(.39,.08,.72)*energy*(.16+.75*wave*wave+.28*pulse);
+            lit+=vec3(.46,.19,.53)*pulse*pigment.b*(1.-smoothstep(.0,.24,length(st-.5)));
+        } else {
+            vec3 stone=pigment;
+            float veins=smoothstep(.04,.48,stone.r-stone.b);
+            float pulse=.5+.5*cos(12.56637*eclipse);
+            float distanceFromSun=length(vec2(local.x-.19,local.y-.15));
+            float front=.5+.5*cos(6.283185*(distanceFromSun*2.8+stone.g*.21-eclipse*2.));
+            float flow=front*front*front;
+            vec3 fire=mix(vec3(1.,.31,.015),vec3(1.,.95,.49),flow);
+            lit=mix(lit,fire,veins*(.3+.6*flow)) + veins*fire*(.18+.48*pulse+.44*flow);
+            lit+=vec3(.21,.084,.012)*pulse*smoothstep(.12,1.,stone.r);
+        }
     }
     gl_FragColor=vec4(lit,1.);
 }

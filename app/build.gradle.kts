@@ -10,8 +10,8 @@ android {
         applicationId = "ru.forma"
         minSdk = 24
         targetSdk = 35
-        versionCode = 16
-        versionName = "2.3"
+        versionCode = 17
+        versionName = "2.4"
     }
     buildFeatures { compose = true }
     testOptions.unitTests.isIncludeAndroidResources = true

@@ -74,20 +74,20 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
         item { Text("Витрина",fontSize=28.sp,fontWeight=Bold) }
         item {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-              val width=((maxWidth-30.dp)/4).coerceAtLeast(84.dp)
+              val width=((maxWidth-32.dp)/5).coerceAtLeast(68.dp)
               val tabs=rememberLazyListState()
               LaunchedEffect(index) { tabs.animateScrollToItem(index) }
-              LazyRow(state=tabs,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+              LazyRow(state=tabs,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 items(cases.size) { id ->
                     val box=cases[id]
                     val color=Color(box.tint)
                     val active=id==index
                     Column(Modifier.width(width).clip(round).background(if(active) color.copy(.14f) else panel)
                         .border(1.dp,if(active) color else muted.copy(.18f),round)
-                        .clickable { if(active) show(id) else select(id) }.padding(9.dp),
+                        .clickable { if(active) show(id) else select(id) }.padding(horizontal=3.dp,vertical=8.dp),
                         horizontalAlignment=Alignment.CenterHorizontally) {
                         Image(painterResource(crates[id]),null,Modifier.fillMaxWidth().height(45.dp))
-                        Text(box.name,color=foreground,fontSize=14.sp,fontWeight=Bold,maxLines=1)
+                        Text(if(id==4) "DE" else box.name,color=foreground,fontSize=13.sp,fontWeight=Bold,maxLines=1)
                         Text(credits(box.cost),color=color,fontSize=13.sp)
                     }
                 }
@@ -179,7 +179,7 @@ internal fun ColumnScope.CaseContents(discovered: Boolean, index: Int, balance: 
 }
 
 private val previews=LruCache<Int,ImageBitmap>(30)
-private val wearMasks=intArrayOf(R.drawable.patina0,R.drawable.patina1,R.drawable.patina2,R.drawable.patina3)
+private val wearMasks=intArrayOf(R.drawable.patina0,R.drawable.patina1,R.drawable.patina2,R.drawable.patina3,R.drawable.patina4)
 @Composable
 private fun skinBitmap(id: Int, full: Boolean): ImageBitmap {
     val resources=LocalContext.current.resources
@@ -263,6 +263,11 @@ private val finishes = listOf(listOf(
     R.drawable.mpaint10, R.drawable.mpaint11, R.drawable.mpaint12, R.drawable.mpaint13, R.drawable.mpaint14,
     R.drawable.mpaint15, R.drawable.mpaint16, R.drawable.mpaint17, R.drawable.mpaint18, R.drawable.mpaint19,
     R.drawable.mpaint20, R.drawable.mpaint21, R.drawable.mpaint22, R.drawable.mpaint23, R.drawable.mpaint24
+),listOf(
+    R.drawable.dpaint0, R.drawable.dpaint1, R.drawable.dpaint2, R.drawable.dpaint3, R.drawable.dpaint4,
+    R.drawable.dpaint5, R.drawable.dpaint6, R.drawable.dpaint7, R.drawable.dpaint8, R.drawable.dpaint9,
+    R.drawable.dpaint10, R.drawable.dpaint11, R.drawable.dpaint12, R.drawable.dpaint13, R.drawable.dpaint14,
+    R.drawable.dpaint15, R.drawable.dpaint16, R.drawable.dpaint17, R.drawable.dpaint18, R.drawable.dpaint19
 ))
 
 @Composable
@@ -322,12 +327,12 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                 view.fillMaxHeight(),contentScale=ContentScale.Fit)
             else key(item) {
                 // Keep both layers in fixed slots. Frame availability affects drawing only.
-                Skin(item,view.aspectRatio(if(item.box==1) 1.47f else 2.85f).drawWithContent {
+                Skin(item,view.aspectRatio(if(item.box==1 || item.box==4) 1.47f else 2.85f).drawWithContent {
                     if(!ready.value) drawContent()
                 },full=true)
                 if(use3D) {
                     val graphics=LocalGraphics.current
-                    val phase=if(item.finish==BLACK_SUN) eclipsePhase() else null
+                    val phase=if(item.grade==SECRET) eclipsePhase() else null
                     AndroidView(
                         factory={ ctx -> StudioView(ctx,item,finishes[item.box][item.finish],graphics) { ready.value=it } },
                         modifier=Modifier.matchParentSize(),
@@ -383,7 +388,7 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         GradeLabel(g,16.sp,Modifier.background(accent.copy(.12f),CircleShape)
                             .padding(horizontal=14.dp,vertical=5.dp))
-                        if(g==SECRET && special) EclipseBanner()
+                        if(g==SECRET && special) EclipseBanner(item.box)
                         val glow=if(g>=2) phaseLoop(4800) else null
                         Box(Modifier.fillMaxWidth().arrival(g,t).radiance(g,t).drawBehind {
                             val pulse=sin((glow?.value ?: 0f)*6.283f)
@@ -391,7 +396,7 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                         }) {
                             ZoomView(item,1f,artOnly,use3D,{artOnly=it})
                         }
-                        Text(if(g==SECRET) "АК-47 | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
+                        Text(if(g==SECRET) "${cases[item.box].name} | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
                         Text("${cases[item.box].name}  ·  № ${if(preview) item.finish+1 else item.serial}",color=muted)
                         if(!preview) Row {
                             TextButton({mark(false)}) { Text(if(starred) "★ В избранном" else "☆ В избранное") }
