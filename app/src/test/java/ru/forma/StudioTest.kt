@@ -1,0 +1,55 @@
+package ru.forma
+
+import android.graphics.BitmapFactory
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35])
+class StudioTest {
+    private val res get()=ApplicationProvider.getApplicationContext<Context>().resources
+
+    @Test fun allMeshChunksHaveValidLightingAndIndices() {
+        for(id in listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4)) {
+            val data=ByteBuffer.wrap(res.openRawResource(id).use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
+            var lo=255
+            var hi=0
+            while(data.hasRemaining()) {
+                val n=data.int
+                val count=data.int
+                assertTrue(n in 1..65536 && count>0 && count%3==0)
+                repeat(n) {
+                    data.position(data.position()+16)
+                    assertTrue(data.short.toInt() in 0..4)
+                    val ao=data.get().toInt() and 255
+                    lo=minOf(lo,ao)
+                    hi=maxOf(hi,ao)
+                    data.get()
+                }
+                repeat(count) { assertTrue((data.short.toInt() and 65535)<n) }
+            }
+            assertTrue(hi-lo>100)
+        }
+    }
+
+    @Test fun artworkMatchesWearProjection() {
+        fun size(id:Int):Pair<Int,Int> {
+            val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            BitmapFactory.decodeResource(res,id,opts)
+            assertTrue(opts.outWidth>0 && opts.outHeight>0)
+            return opts.outWidth to opts.outHeight
+        }
+        listOf(R.drawable.patina0,R.drawable.patina1,R.drawable.patina2,R.drawable.patina3).forEachIndexed { i,id ->
+            val mask=size(id)
+            assertEquals(cases[i].finishes.size,art[i].size)
+            art[i].forEach { assertEquals(mask,size(it)) }
+        }
+    }
+}

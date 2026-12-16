@@ -178,11 +178,11 @@ internal fun ColumnScope.CaseContents(discovered: Boolean, index: Int, balance: 
     }
 }
 
-private val previews=LruCache<Int,ImageBitmap>(26)
+private val previews=LruCache<Int,ImageBitmap>(30)
+private val wearMasks=intArrayOf(R.drawable.patina0,R.drawable.patina1,R.drawable.patina2,R.drawable.patina3)
 @Composable
-private fun skinBitmap(item: Item, full: Boolean): ImageBitmap {
+private fun skinBitmap(id: Int, full: Boolean): ImageBitmap {
     val resources=LocalContext.current.resources
-    val id=art[item.box][item.finish]
     return remember(id,full) {
         if(full) ImageBitmap.imageResource(resources,id)
         else previews[id] ?: BitmapFactory.decodeResource(resources,id,
@@ -192,17 +192,18 @@ private fun skinBitmap(item: Item, full: Boolean): ImageBitmap {
 
 @Composable
 internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
-    val bitmap=skinBitmap(item,full)
+    val bitmap=skinBitmap(art[item.box][item.finish],full)
     val wear=(item.wear/1000f).coerceIn(0f,1f)
-    val mask=if(wear>0) ImageBitmap.imageResource(R.drawable.scuffs) else null
+    val mask=if(wear>0) skinBitmap(wearMasks[item.box],full) else null
     val filter=remember(wear) {
-        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f-.30f*wear) })
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f-.22f*wear) })
     }
     val scratches=remember(wear) {
-        // The red channel of the monochrome mask controls exposed metal.
+        // Approximate the studio shader's wear threshold in a single color filter.
+        val slope=1f/(.32f+.06f*wear)
         ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-            0f,0f,0f,0f,218f, 0f,0f,0f,0f,220f, 0f,0f,0f,0f,225f,
-            .7f+1.6f*wear,0f,0f,0f,-30f*(1f-wear)
+            0f,0f,0f,0f,157f, 0f,0f,0f,0f,163f, 0f,0f,0f,0f,174f,
+            slope,0f,0f,0f,-255f*slope*(.47f-.34f*wear)
         )))
     }
     val wearLayer=remember { Paint() }
@@ -210,8 +211,11 @@ internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
         if(mask!=null) drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero,size),wearLayer)
         drawContent()
         if(mask!=null) {
-            val bounds=IntSize(size.width.roundToInt(),size.height.roundToInt())
-            drawImage(mask,dstSize=bounds,colorFilter=scratches,alpha=.43f*sqrt(wear),
+            // Align with ContentScale.Fit even in a tall tile or compact roulette.
+            val fit=min(size.width/bitmap.width,size.height/bitmap.height)
+            val bounds=IntSize((bitmap.width*fit).roundToInt(),(bitmap.height*fit).roundToInt())
+            val origin=IntOffset(((size.width-bounds.width)/2).roundToInt(),((size.height-bounds.height)/2).roundToInt())
+            drawImage(mask,dstOffset=origin,dstSize=bounds,colorFilter=scratches,alpha=.88f*wear,
                 blendMode=BlendMode.SrcAtop)
             drawContext.canvas.restore()
         }

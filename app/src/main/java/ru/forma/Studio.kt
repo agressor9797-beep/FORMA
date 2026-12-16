@@ -125,7 +125,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
         check(eglInitialize(display,null,0,null,0))
         val attributes=intArrayOf(EGL_RENDERABLE_TYPE,EGL_OPENGL_ES2_BIT,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,
-            EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,16,EGL_NONE)
+            EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,16)
         val configs=arrayOfNulls<EGLConfig>(1)
         check(eglChooseConfig(display,attributes,0,configs,0,1,IntArray(1),0) && configs[0]!=null)
         context=eglCreateContext(display,configs[0],EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,2,EGL_NONE),0)
@@ -144,7 +144,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         }
         shader(GL_VERTEX_SHADER,R.raw.studio_vert)
         shader(GL_FRAGMENT_SHADER,R.raw.studio_frag)
-        listOf("position","normal","surface").forEachIndexed { index,name -> glBindAttribLocation(program,index,name) }
+        listOf("position","normal","surface","baked").forEachIndexed { index,name -> glBindAttribLocation(program,index,name) }
         glLinkProgram(program)
         val ok=IntArray(1)
         glGetProgramiv(program,GL_LINK_STATUS,ok,0)
@@ -152,7 +152,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glUseProgram(program)
         glEnable(GL_DEPTH_TEST)
         glClearColor(0f,0f,0f,0f)
-        // Each chunk uses 16-bit indices and nine signed shorts per vertex.
+        // Each chunk uses 16-bit indices and nine signed shorts plus two lighting bytes per vertex.
         val bytes=res.openRawResource(listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4)[item.box]).use { it.readBytes() }
         val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
         data.put(bytes).rewind()
@@ -167,8 +167,10 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         while(data.hasRemaining()) {
             val vertices=data.int
             val count=data.int
-            parts+=Part(upload(GL_ARRAY_BUFFER,vertices*18),upload(GL_ELEMENT_ARRAY_BUFFER,count*2),count)
+            parts+=Part(upload(GL_ARRAY_BUFFER,vertices*20),upload(GL_ELEMENT_ARRAY_BUFFER,count*2),count)
         }
+        // ES 2 only guarantees mipmaps for power-of-two images.
+        val mipmaps=sample<4 && glGetString(GL_EXTENSIONS).split(' ').contains("GL_OES_texture_npot")
         val textures=IntArray(2)
         glGenTextures(2,textures,0)
         listOf(paint,R.drawable.scuffs).forEachIndexed { index,id ->
@@ -180,6 +182,10 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
             GLUtils.texImage2D(GL_TEXTURE_2D,0,bitmap,0)
+            if(mipmaps) {
+                glGenerateMipmap(GL_TEXTURE_2D)
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
+            }
             bitmap.recycle()
         }
         glUniform1i(uniform("paint"),0)
@@ -217,8 +223,10 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,part.indices)
             for(i in 0..2) {
                 glEnableVertexAttribArray(i)
-                glVertexAttribPointer(i,3,GL_SHORT,false,18,i*6)
+                glVertexAttribPointer(i,3,GL_SHORT,false,20,i*6)
             }
+            glEnableVertexAttribArray(3)
+            glVertexAttribPointer(3,2,GL_UNSIGNED_BYTE,true,20,18)
             glDrawElements(GL_TRIANGLES,part.count,GL_UNSIGNED_SHORT,0)
         }
         check(glGetError()==GL_NO_ERROR && eglSwapBuffers(display,window))
