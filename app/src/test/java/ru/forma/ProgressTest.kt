@@ -1,0 +1,89 @@
+package ru.forma
+
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.random.Random
+
+class ProgressTest {
+    @Test fun updateAndClaimOnce() {
+        val old=Game.decode("4370,50,2,7,1900,0,0,5,0,0,0|52,2,14,910|51,1,7,152")
+        assertEquals(4370L,old.balance)
+        assertEquals(12,old.level)
+        assertEquals(3,old.progress.seen.countOneBits())
+        assertFalse(old.audio)
+        val next=old.collectLevel()
+        assertEquals(6020L,next.balance)
+        assertSame(next,next.collectLevel())
+        assertEquals(next,Game.decode(next.encode()))
+        assertEquals(100,old.copy(opened=50000).level)
+    }
+    @Test fun lockedAcrossAllModes() {
+        val g=Game().openBatch(1,5,Random(2))
+        val locked=g.copy(items=g.items.map { it.copy(finish=0) }).mark(1,true).mark(1,false)
+        assertEquals(locked,Game.decode(locked.encode()))
+        val ids=(1L..5L).toSet()
+        assertSame(locked,locked.trade(ids))
+        assertSame(locked,locked.sell(1))
+        assertSame(locked,locked.sellMany(ids,1,true))
+        assertSame(locked,locked.upgrade(1,marketItems.last()))
+        val sold=locked.mark(1,true).sellMany(ids,1)
+        assertEquals(5L,sold.sold)
+        assertTrue(sold.progress.stars.isEmpty())
+        assertEquals(locked.balance+locked.items.sumOf { it.price },sold.balance)
+    }
+    @Test fun albumKeepsSoldAndMedal() {
+        val g=Game(balance=500000)
+        assertSame(g,g.collectAlbum(2))
+        val complete=marketItems.filter { it.box==2 }.fold(g) { state,item ->
+            state.buy(item,400).sell(state.nextId)
+        }
+        val reward=Game.decode(complete.encode()).collectAlbum(2)
+        assertEquals(complete.balance+5000,reward.balance)
+        assertSame(reward,reward.collectAlbum(2))
+        assertTrue(reward.items.isEmpty())
+    }
+    @Test fun freeCooldown() {
+        val g=Game(balance=0).freeCase(1000)
+        assertEquals(0L,g.balance)
+        assertEquals(1L,g.opened)
+        assertSame(g,g.freeCase(999+DAY))
+        assertEquals(2L,Game.decode(g.encode()).freeCase(1000+DAY).opened)
+    }
+    @Test fun marketAndSerialNumbers() {
+        var g=Game(balance=500000)
+        for(day in 1L..70L) {
+            val item=marketItems.single { it.offer(day) }
+            val bought=g.buy(item,day)
+            assertEquals(g.balance-item.ask(day),bought.balance)
+            val sold=bought.sellMany(setOf(g.nextId),day,true)
+            assertTrue(sold.balance<=g.balance)
+            g=sold.open(0)
+        }
+        assertEquals(50,g.progress.deals.size)
+        assertEquals(g,Game.decode(g.encode()))
+        assertEquals(70,g.items.map { it.serial }.distinct().size)
+        assertSame(g,g.buy(catalog.first { it.grade==SECRET },1))
+    }
+    @Test fun upgradeRisk() {
+        val g=Game().buy(marketItems[0],3)
+        val target=marketItems[1]
+        assertEquals(8200,g.items.single().chanceFor(target))
+        val results=(1..100).map { g.upgrade(1,target,Random(it)) }
+        assertTrue(results.any { it.items.isEmpty() })
+        assertTrue(results.any { it.items.singleOrNull()==target.copy(serial=2) })
+        assertTrue(results.all { it.balance==g.balance && it.progress.attempts==1L })
+    }
+    @Test fun battleOutcomes() {
+        val trials=(1..500).map { Game().battle(2,Random(it))!! }
+        assertTrue(trials.any { it.game.items.size==2 })
+        assertTrue(trials.any { it.game.items.isEmpty() })
+        trials.forEach {
+            assertEquals(4600L,it.game.balance)
+            assertEquals(1+it.player.price.compareTo(it.rival.price),it.game.items.size)
+            val next=it.game.open(1)
+            assertEquals(next.items.size,next.items.map { item -> item.serial }.distinct().size)
+            assertEquals(next,Game.decode(next.encode()))
+        }
+        assertNull(Game(balance=399).battle(2))
+    }
+}

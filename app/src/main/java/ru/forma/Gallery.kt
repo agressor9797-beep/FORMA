@@ -3,6 +3,8 @@ package ru.forma
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.*
@@ -71,11 +73,16 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
         verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(16.dp,6.dp,16.dp,20.dp)) {
         item { Text("Витрина",fontSize=28.sp,fontWeight=Bold) }
         item {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                cases.forEachIndexed { id,box ->
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+              val width=((maxWidth-20.dp)/3).coerceAtLeast(108.dp)
+              val tabs=rememberLazyListState()
+              LaunchedEffect(index) { tabs.animateScrollToItem(index) }
+              LazyRow(state=tabs,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                items(cases.size) { id ->
+                    val box=cases[id]
                     val color=Color(box.tint)
                     val active=id==index
-                    Column(Modifier.weight(1f).clip(round).background(if(active) color.copy(.14f) else panel)
+                    Column(Modifier.width(width).clip(round).background(if(active) color.copy(.14f) else panel)
                         .border(1.dp,if(active) color else muted.copy(.18f),round)
                         .clickable { if(active) show(id) else select(id) }.padding(9.dp),
                         horizontalAlignment=Alignment.CenterHorizontally) {
@@ -84,16 +91,33 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
                         Text(credits(box.cost),color=color,fontSize=13.sp)
                     }
                 }
+                }
             }
         }
         item {
             Column(Modifier.fillMaxWidth().casePanel(tint).ambience(true,hero=true).padding(14.dp)) {
-                Column(Modifier.fillMaxWidth().clickable { show(index) }) {
+                Column(Modifier.fillMaxWidth().clickable { show(index) }.pointerInput(index) {
+                    var dx=0f
+                    detectHorizontalDragGestures(onDragStart={dx=0f},onDragEnd={
+                        if(abs(dx)>40.dp.toPx()) {
+                            val next=(index+if(dx<0) 1 else -1).coerceIn(cases.indices)
+                            if(next!=index) select(next)
+                        }
+                    }) { _,delta -> dx+=delta }
+                }) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("Кейс «${c.name}»",Modifier.weight(1f),fontSize=20.sp,fontWeight=Bold)
                         Text("${c.finishes.size} скинов  →",color=tint,fontWeight=Bold)
                     }
-                    Image(painterResource(crates[index]),null,Modifier.fillMaxWidth().height(170.dp))
+                    key(index) {
+                        val enter=remember { Animatable(0f) }
+                        MotionEffect(index) { enter.animateTo(1f,tween(360,easing=LinearOutSlowInEasing)) }
+                        Image(painterResource(crates[index]),null,Modifier.fillMaxWidth().height(184.dp).graphicsLayer {
+                            scaleX=.88f+.12f*enter.value
+                            scaleY=scaleX
+                            translationX=(1-enter.value)*48.dp.toPx()
+                        })
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 OpenButton(index,balance,open)
@@ -195,14 +219,15 @@ internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
 }
 
 @Composable
-internal fun Tile(item: Item, tag: String, modifier: Modifier = Modifier) {
+internal fun Tile(item: Item, tag: String, modifier: Modifier = Modifier, starred:Boolean=false) {
     val g=item.grade
     val accent=gradeColor(g)
-    Column(modifier.clip(round).background(panel)
+    Column(modifier.shadow(5.dp,round).clip(round).background(panel)
         .background(Brush.linearGradient(listOf(accent.copy(.19f),Color.Transparent)))
         .border(1.dp,accent.copy(.38f),round).prism(g).padding(11.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                if(starred) Text("★",color=gold,fontSize=12.sp)
                 repeat(g+1) { Box(Modifier.size(4.dp,10.dp).rotate(18f).background(accent,CircleShape)) }
             }
             Text(tag,color=accent,fontSize=12.sp,fontWeight=Bold,maxLines=1)
@@ -313,7 +338,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
 }
 
 @Composable
-internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: (() -> Unit)?, balance: Long, sell: ()->Unit) {
+internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: (() -> Unit)?, balance: Long, locked:Boolean, starred:Boolean, mark:(Boolean)->Unit, sell: ()->Unit) {
     val g=item.grade
     val accent=gradeColor(g)
     val preview=item.serial==0L
@@ -349,12 +374,19 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                         GradeLabel(g,16.sp,Modifier.background(accent.copy(.12f),CircleShape)
                             .padding(horizontal=14.dp,vertical=5.dp))
                         if(g==SECRET && special) EclipseBanner()
-                        Box(Modifier.fillMaxWidth().arrival(g,t).radiance(g,t).background(Brush.radialGradient(
-                            listOf(accent.copy(.22f+flash*.42f),Color.Transparent)))) {
+                        val glow=if(g>=2) phaseLoop(4800) else null
+                        Box(Modifier.fillMaxWidth().arrival(g,t).radiance(g,t).drawBehind {
+                            val pulse=sin((glow?.value ?: 0f)*6.283f)
+                            drawRect(Brush.radialGradient(listOf(accent.copy(.22f+flash*.42f+.08f*pulse),Color.Transparent)))
+                        }) {
                             ZoomView(item,1f,artOnly,use3D,{artOnly=it})
                         }
                         Text(if(g==SECRET) "АК-47 | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
-                        Text("${cases[item.box].name}  ·  № ${item.finish+1}",color=muted)
+                        Text("${cases[item.box].name}  ·  № ${if(preview) item.finish+1 else item.serial}",color=muted)
+                        if(!preview) Row {
+                            TextButton({mark(false)}) { Text(if(starred) "★ В избранном" else "☆ В избранное") }
+                            TextButton({mark(true)}) { Text(if(locked) "Снять защиту" else "Защитить") }
+                        }
                         if(preview) {
                             Text("Шанс выпадения ${cases[item.box].chance[g]} %",color=foreground)
                             Text("${credits(item.copy(wear=1000).price)} — ${credits(item.price)}",color=gold)
@@ -365,7 +397,8 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                         }
                         Spacer(Modifier.height(12.dp))
                     }
-                    if(!preview) Button(sell,Modifier.fillMaxWidth().padding(horizontal=20.dp).heightIn(min=50.dp),
+                    if(locked) Text("Предмет защищён",color=gold)
+                    else if(!preview) Button(sell,Modifier.fillMaxWidth().padding(horizontal=20.dp).heightIn(min=50.dp),
                         shape=round,colors=actionColors(accent)) {
                         Text("Продать за ${credits(item.price)}",fontWeight=Bold)
                     }

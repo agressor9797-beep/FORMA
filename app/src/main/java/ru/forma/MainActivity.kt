@@ -112,9 +112,10 @@ internal fun actionColors(tint: Color) = ButtonDefaults.buttonColors(
 @Composable
 private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Unit, save: (Game) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var day by remember { mutableLongStateOf(today()) }
     LaunchedEffect(Unit) {
-        while(true) { day=today(); kotlinx.coroutines.delay(1000) }
+        while(true) { day=today(); now=System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
     }
     var spinning by remember { mutableStateOf<List<Item>?>(null) }
     var results by remember { mutableStateOf<List<Item>?>(null) }
@@ -155,7 +156,10 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Image(painterResource(R.drawable.emblem),null, Modifier.size(36.dp).clip(CircleShape))
-            Text(" ФОРМА",fontSize=19.sp,color=foreground,fontWeight=Bold,letterSpacing=2.sp)
+            Column(Modifier.clickable(enabled=spinning==null) { tab=3;results=null }.padding(start=8.dp)) {
+                Text("ФОРМА",fontSize=17.sp,color=foreground,fontWeight=Bold,letterSpacing=2.sp)
+                Text("${game.rank}  ·  Ур. ${game.level}",fontSize=11.sp,color=gold)
+            }
             Spacer(Modifier.weight(1f))
             Text(credits(game.balance), Modifier.background(gold.copy(.11f),CircleShape)
                 .padding(horizontal=16.dp,vertical=9.dp),color=gold,fontWeight=Bold)
@@ -167,7 +171,19 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Section(tab to detail) {
-                if(tab==3) {
+                if(tab==4) {
+                    Club(game,now,save,{ selected=it;play(if(it.serial==0L) 6 else rewardCues[it.grade]) }) {
+                        val next=game.freeCase(System.currentTimeMillis())
+                        if(next!==game) {
+                            save(next)
+                            tab=0
+                            featured=0
+                            detail=null
+                            spinning=next.items.take(1)
+                            play(0)
+                        }
+                    }
+                } else if(tab==3) {
                     Profile(game,day,graphics,save)
                 } else if(tab==2) {
                     Contracts(game) { next ->
@@ -188,12 +204,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
                             Text("Здесь появятся ваши скины",color=muted)
                             TextButton({tab=0}) { Text("К кейсам") }
                         }
-                    } else LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),contentPadding=PaddingValues(16.dp),
-                        horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                        items(game.items,key={it.serial}) { item ->
-                            Tile(item,credits(item.price),Modifier.clickable { play(6); selected=item })
-                        }
-                    }
+                    } else Inventory(game,save) { play(6); selected=it }
                 } else if(spinning!=null) {
                     val drops = spinning!!
                     Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -219,17 +230,17 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
             }
         }
         NavigationBar(containerColor=panel,windowInsets=WindowInsets(0)) {
-            listOf("Кейсы","Инвентарь","Контракт","Профиль").forEachIndexed { n,label ->
+            listOf("Кейсы","Инвентарь","Контракт","Профиль","Центр").forEachIndexed { n,label ->
                 NavigationBarItem(tab==n,{ if(tab!=n || detail!=null || results!=null) play(5); results=null; if (n==0) detail=null; tab=n },
                     icon={
                         Box {
                             Icon(listOf(Icons.Default.Home,Icons.AutoMirrored.Filled.List,
-                                Icons.Default.Refresh,Icons.Default.Person)[n],null)
-                            if(n==3 && game.lastDay<day) Box(Modifier.align(Alignment.TopEnd)
+                                Icons.Default.Refresh,Icons.Default.Person,Icons.Default.Star)[n],null)
+                            if((n==3 && (game.lastDay<day || game.levelPrize>0)) || (n==4 && now>=game.progress.freeAt)) Box(Modifier.align(Alignment.TopEnd)
                                 .size(8.dp).background(gold,CircleShape))
                         }
                     },
-                    label={Text(label,fontSize=11.sp,maxLines=1)},enabled=spinning==null,
+                    label={Text(label,fontSize=10.sp,maxLines=1)},enabled=spinning==null,
                     colors=NavigationBarItemDefaults.colors(selectedIconColor=gold,selectedTextColor=gold,unselectedIconColor=muted,unselectedTextColor=muted,disabledTextColor=muted,disabledIconColor=muted,indicatorColor=gold.copy(.13f)))
             }
         }
@@ -237,7 +248,9 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
     selected?.let { item ->
         val single = tab==0 && results==null && item.serial!=0L
         Inspect(item,tab!=1 && results==null,{selected=null},
-            repeatOpen=if(single) ({ openCase(item.box,1) }) else null, balance=game.balance) {
+            repeatOpen=if(single) ({ openCase(item.box,1) }) else null, balance=game.balance,
+            locked=item.serial in game.progress.locks,starred=item.serial in game.progress.stars,
+            mark={ save(game.mark(item.serial,it)) }) {
             play(7)
             save(game.sell(item.serial))
             selected=null
@@ -268,6 +281,7 @@ private fun ColumnScope.Profile(game: Game, day: Long, graphics: (Graphics)->Uni
             else Text("Сегодня получено +750 кр.",Modifier.padding(top=12.dp),color=gold)
         }
         GraphicsPanel(graphics)
+        Level(game,save)
         Text("Статистика",fontSize=21.sp,color=foreground,fontWeight=Bold)
         Column(Modifier.fillMaxWidth().background(panel,round).padding(16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -307,7 +321,7 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val chosen = game.items.filter { it.serial in ids }
     val grade = chosen.firstOrNull()?.grade
-    val pool = game.items.filter { it.grade<EXCLUSIVE && (grade==null || grade==it.grade) }
+    val pool = game.items.filter { it.serial !in game.progress.locks && it.grade<EXCLUSIVE && (grade==null || grade==it.grade) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=16.dp)) {
         Text("Контракт · ${ids.size}/$INPUTS",Modifier.padding(vertical=10.dp),fontSize=24.sp,color=foreground,fontWeight=Bold)
         Text("Выберите 5 скинов одной редкости. Взамен получите один на уровень выше. Эксклюзивные и секретные скины не участвуют.",

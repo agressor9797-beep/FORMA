@@ -91,7 +91,8 @@ data class Game(
     val best: Int = -1,
     val audio: Boolean = true,
     val archiveCount: Int = 0,
-    val archiveValue: Long = 0
+    val archiveValue: Long = 0,
+    val progress: Progress = Progress()
 ) {
     val discovered get() = best>=SECRET
     val bankrupt get() = balance < cases.minOf { it.cost }
@@ -108,8 +109,8 @@ data class Game(
         copy(lastDay=day, gifts=gifts+1, balance=balance+DAILY) else this
 
     private fun award(box: Int, grade: Int, rng: Random): Game {
-        val prize = Item(opened+contracts,box,cases[box].ranges[grade].random(rng),rng.nextInt(1001))
-        return copy(items = listOf(prize)+items, best=maxOf(best,grade))
+        val prize = Item(opened+contracts+progress.extra,box,cases[box].ranges[grade].random(rng),rng.nextInt(1001))
+        return receive(listOf(prize))
     }
     fun open(box: Int, random: Random = Random.Default): Game = openBatch(box, 1, random)
 
@@ -118,28 +119,24 @@ data class Game(
         val cost = cases[box].cost.toLong() * count
         if (balance < cost) return this
         val drops = List(count) { i ->
-            Item(opened + contracts + i + 1, box, cases[box].drawFinish(random), random.nextInt(1001))
+            Item(nextId + i, box, cases[box].drawFinish(random), random.nextInt(1001))
         }
-        return copy(balance = balance - cost, opened = opened + count,
-            items = drops.reversed() + items, best = maxOf(best, drops.maxOf { it.grade }))
+        return copy(balance = balance - cost, opened = opened + count).receive(drops.reversed())
     }
     fun trade(ids: Set<Long>, random: Random = Random.Default): Game {
-        if(ids.size!=INPUTS) return this
+        if(ids.size!=INPUTS || ids.any { it in progress.locks }) return this
         val chosen = items.filter { it.serial in ids }
         if(chosen.size!=INPUTS) return this
         val grade = chosen.first().grade
         if(grade>=EXCLUSIVE || chosen.any { it.grade!=grade }) return this
-        return copy(contracts=contracts+1,items=items.filterNot { it.serial in ids })
+        return removeItems(ids).copy(contracts=contracts+1)
             .award(chosen.random(random).box,grade+1,random)
     }
-    fun sell(serial: Long): Game {
-        val item = items.find { it.serial == serial } ?: return this
-        return copy(balance = balance + item.price, items = items - item,
-            sold=sold+1, revenue=revenue+item.price)
-    }
+    fun sell(serial: Long) = sellMany(setOf(serial),System.currentTimeMillis()/DAY)
     fun encode() = buildString {
         append(listOf(balance,opened,contracts,sold,revenue,lastDay,gifts,best,if(audio) 1 else 0,
             archiveCount,archiveValue).joinToString(","))
+        append("#"+progress.encode())
         items.forEach { append("|${it.serial},${it.box},${it.finish},${it.wear}") }
     }
     fun redeem() = copy(balance=balance+archiveValue,archiveCount=0,archiveValue=0)
@@ -147,13 +144,15 @@ data class Game(
     companion object {
         fun decode(raw: String): Game {
             val rows = raw.split('|')
-            val h = rows.first().split(',').map(String::toLong)
+            val h = rows.first().substringBefore('#').split(',').map(String::toLong)
             val items = rows.drop(1).map {
                 val (id,box,finish,wear) = it.split(',')
                 Item(id.toLong(),box.toInt(),finish.toInt(),wear.toInt())
             }
             if(h.size==11) return Game(h[0],h[1],items,h[2],h[3],h[4],h[5],h[6],
-                h[7].toInt(),h[8]==1L,h[9].toInt(),h[10])
+                h[7].toInt(),h[8]==1L,h[9].toInt(),h[10],
+                if('#' in rows.first()) Progress.decode(rows.first().substringAfter('#'))
+                else Progress(seen=items.fold(if(h[7]>=SECRET) 1L shl BLACK_SUN else 0L) { bits,item -> bits or item.bit }))
             // Versions 1.0–1.3 stored a grade instead of a finish ID.
             val costs = listOf(250,500,850,1250,2000,375,1500)
             val factors = listOf(35L,65L,115L,230L,550L,1200L)

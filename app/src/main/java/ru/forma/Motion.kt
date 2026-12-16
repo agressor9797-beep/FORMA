@@ -161,6 +161,11 @@ internal fun Modifier.radiance(grade: Int,t: Float): Modifier {
             drawCircle(Brush.radialGradient(listOf(Color.Black,Color.Black,gold,Color.Transparent),
                 center,r),r,center,alpha=light)
         }
+        if(grade>=2) {
+            val radius=size.minDimension*(.10f+.53f*t)
+            drawCircle(color.copy(light*.52f),radius,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            if(grade>=3) drawCircle(color.copy(light*.23f),radius*.83f,style=androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+        }
         if(grade>=2) repeat(count*(grade-1)) { i ->
             val angle=2.4f*i
             val distance=size.minDimension*(.1f+t*(.4f+.12f*(i%4)))

@@ -249,4 +249,64 @@ class InterfaceTest {
         ui.onNodeWithText("АК-47").performClick()
         ui.onNodeWithText("26 скинов  →").assertExists()
     }
+
+    @Test fun freeAndProtect() {
+        ui.onNodeWithText("Центр").performClick()
+        ui.onNodeWithText("Бесплатный кейс").performClick()
+        ui.onNodeWithText("Пропустить").performClick()
+        ui.onNodeWithText("Защитить").performScrollTo().performClick()
+        ui.onNodeWithText("Предмет защищён").assertExists()
+        ui.onNodeWithText("Оставить в инвентаре").performClick()
+        ui.onNodeWithText("5 000 кр.").assertExists()
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithText("Центр").performClick()
+        ui.onNodeWithText("Через ",substring=true).assertExists()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Защита").performClick()
+        ui.onNodeWithText("Снять защиту").performScrollTo().performClick()
+        ui.onNodeWithText("Продать за",substring=true).assertExists()
+    }
+    @Test fun marketAndAlbum() {
+        ui.onNodeWithText("Центр").performClick()
+        ui.onNodeWithText("Рынок").performClick()
+        ui.onNodeWithText("Орех").performClick()
+        ui.onNodeWithText("Купить за",substring=true).performClick()
+        ui.onNodeWithText("Продажа").performClick()
+        ui.onNodeWithText("Орех").performClick()
+        ui.onNodeWithText("Продать за",substring=true).performClick()
+        ui.onNodeWithText("История").performClick()
+        ui.onAllNodesWithText("Орех").assertCountEquals(2)
+        ui.onNodeWithText("← Назад").performClick()
+        ui.onNodeWithText("Альбом").performClick()
+        ui.onNodeWithText("✓ Получен").assertExists()
+    }
+    @Test fun battleAndUpgrade() {
+        ui.activity.getSharedPreferences("forma",0).edit().putString("game","5000,1,0,0,0,0,0,0,1,0,0|1,0,0,500").commit()
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithText("Центр").performClick()
+        ui.onNodeWithText("Апгрейд").performClick()
+        ui.onNodeWithText("Орех").performClick()
+        ui.onNodeWithText("Метель").performClick()
+        ui.onNodeWithText("Вы отдаёте",substring=true).assertExists()
+        ui.onNodeWithText("Отмена").performClick()
+        ui.onNodeWithText("← Назад").performClick()
+        ui.onNodeWithText("Битва кейсов").performScrollTo().performClick()
+        ui.onNodeWithText("В бой",substring=true).performClick()
+        ui.onNodeWithText("Подтвердить").performClick()
+        ui.onNodeWithText("Бот").assertExists()
+        ui.onNodeWithText("4 750 кр.").assertExists()
+    }
+    @Test fun swipeAndBulkSale() {
+        ui.onNodeWithText("Кейс «АК-47»").performTouchInput { swipeLeft() }
+        ui.onNodeWithText("Кейс «G22»").assertExists()
+        ui.onNodeWithText("×3").performClick()
+        ui.onNodeWithText("Открыть ×3",substring=true).performClick()
+        ui.onNodeWithText("Пропустить").performClick()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onNodeWithText("Выбрать").performClick()
+        ui.onNodeWithText("Все без защиты").performClick()
+        ui.onNodeWithText("Продать · 3").performClick()
+        ui.onNodeWithText("Подтвердить").performClick()
+        ui.onNodeWithText("Здесь появятся ваши скины").assertExists()
+    }
 }
