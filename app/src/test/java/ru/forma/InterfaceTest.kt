@@ -222,23 +222,27 @@ class InterfaceTest {
         ui.onNodeWithText("4 750 кр.").assertExists()
     }
 
-    @Test fun g22SwitchInspectOpenAndSell() {
-        ui.onNodeWithText("G22").performClick()
+    @Test fun g22SwitchInspectOpenAndSell() = checkCollection("G22","Дамаск",300)
+
+    @Test fun awpSwitchInspectOpenAndSell() = checkCollection("AWP","Разлом",400)
+
+    private fun checkCollection(name: String,first: String,cost: Int) {
+        ui.onNodeWithText(name).performClick()
         ui.onNodeWithText("15 скинов  →").assertExists()
         ui.onNodeWithText("Содержимое").performClick()
-        ui.onNodeWithText("Дамаск").performClick()
+        ui.onNodeWithText(first).performClick()
         ui.onNodeWithText("Шанс выпадения 13,32 %").assertExists()
         ui.onNodeWithText("Рисунок").performClick()
         ui.onNodeWithContentDescription("Рисунок скина").assertExists()
         ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
         ui.onNodeWithText("×3").performClick()
-        ui.onNodeWithText("Открыть ×3   ·   900 кр.").performClick()
+        ui.onNodeWithText("Открыть ×3   ·   ${credits(cost*3)}").performClick()
         ui.mainClock.advanceTimeBy(6750)
         ui.onNodeWithText("Выигрыши · 3").assertExists()
-        ui.onNodeWithText("4 100 кр.").assertExists()
+        ui.onNodeWithText(credits(5000-cost*3)).assertExists()
         ui.onNodeWithText("Инвентарь").performClick()
-        ui.onAllNodesWithText("G22").assertCountEquals(3)
-        ui.onAllNodesWithText("G22")[0].performClick()
+        ui.onAllNodesWithText(name).assertCountEquals(3)
+        ui.onAllNodesWithText(name)[0].performClick()
         ui.onNodeWithText("Продать за",substring=true).performClick()
         ui.onNodeWithText("Инвентарь · 2").assertExists()
         ui.onNodeWithText("Кейсы").performClick()

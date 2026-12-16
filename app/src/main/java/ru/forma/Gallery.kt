@@ -75,15 +75,13 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
                 cases.forEachIndexed { id,box ->
                     val color=Color(box.tint)
                     val active=id==index
-                    Row(Modifier.weight(1f).clip(round).background(if(active) color.copy(.14f) else panel)
+                    Column(Modifier.weight(1f).clip(round).background(if(active) color.copy(.14f) else panel)
                         .border(1.dp,if(active) color else muted.copy(.18f),round)
                         .clickable { if(active) show(id) else select(id) }.padding(9.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Image(painterResource(crates[id]),null,Modifier.weight(1f).height(48.dp))
-                        Column(Modifier.padding(start=8.dp,end=4.dp)) {
-                            Text(box.name,color=foreground,fontSize=16.sp,fontWeight=Bold)
-                            Text(credits(box.cost),color=color,fontSize=13.sp)
-                        }
+                        horizontalAlignment=Alignment.CenterHorizontally) {
+                        Image(painterResource(crates[id]),null,Modifier.fillMaxWidth().height(45.dp))
+                        Text(box.name,color=foreground,fontSize=16.sp,fontWeight=Bold)
+                        Text(credits(box.cost),color=color,fontSize=13.sp)
                     }
                 }
             }
@@ -226,6 +224,10 @@ private val finishes = listOf(listOf(
     R.drawable.gpaint0, R.drawable.gpaint1, R.drawable.gpaint2, R.drawable.gpaint3, R.drawable.gpaint4,
     R.drawable.gpaint5, R.drawable.gpaint6, R.drawable.gpaint7, R.drawable.gpaint8, R.drawable.gpaint9,
     R.drawable.gpaint10, R.drawable.gpaint11, R.drawable.gpaint12, R.drawable.gpaint13, R.drawable.gpaint14
+),listOf(
+    R.drawable.apaint0, R.drawable.apaint1, R.drawable.apaint2, R.drawable.apaint3, R.drawable.apaint4,
+    R.drawable.apaint5, R.drawable.apaint6, R.drawable.apaint7, R.drawable.apaint8, R.drawable.apaint9,
+    R.drawable.apaint10, R.drawable.apaint11, R.drawable.apaint12, R.drawable.apaint13, R.drawable.apaint14
 ))
 
 @Composable
@@ -285,7 +287,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                 view.fillMaxHeight(),contentScale=ContentScale.Fit)
             else key(item) {
                 // Keep both layers in fixed slots. Frame availability affects drawing only.
-                Skin(item,view.aspectRatio(if(item.box==0) 2.85f else 1.47f).drawWithContent {
+                Skin(item,view.aspectRatio(if(item.box==1) 1.47f else 2.85f).drawWithContent {
                     if(!ready.value) drawContent()
                 },full=true)
                 if(use3D) {

@@ -21,3 +21,7 @@
 G22 — игровое название. Для рендеров и трёхмерного осмотра адаптирована [модель locarem на OpenGameArt](https://opengameart.org/content/high-poly-glock-18-no-textures) на условиях [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Сетка с собственной разметкой текстур и группами материалов хранится в studio22.bin.
 
 В Blender подготовлены 15 прозрачных изображений gskin0.webp … gskin14.webp, модель бирюзового кейса case22.webp и 32 кадра раскрытия unseal22.bin. Рисунки gpaint0.jpg … gpaint14.jpg созданы для FORMA с помощью OpenAI ImageGen.
+
+## Коллекция AWP в версии 1.9
+
+Для AWP использована стилизованная игровая модель SniperRifle_1 из [Ultimate Gun Pack от Quaternius](https://opengameart.org/content/low-poly-guns-pack) по лицензии [CC0](https://creativecommons.org/publicdomain/zero/1.0/). В Blender добавлены фаски, материалы и развёртка под 15 рисунков, созданных для FORMA с помощью ImageGen. Рендеры для карточек и модель для интерактивного осмотра используют одну геометрию. Для фиолетового кейса подготовлена отдельная последовательность из 32 кадров.

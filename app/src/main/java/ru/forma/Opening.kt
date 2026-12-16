@@ -163,7 +163,7 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
     val done by rememberUpdatedState(finish)
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(Unit) {
-        DataInputStream(res.openRawResource(if(box==0) R.raw.unseal else R.raw.unseal22).buffered()).use { input ->
+        DataInputStream(res.openRawResource(listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp)[box]).buffered()).use { input ->
             var last=-1
             snapshotFlow { (time.value*31).roundToInt() }.collect { index ->
                 if(index>last) {
@@ -196,8 +196,8 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
             alpha=1f-.62f*((t-.87f)/.13f).coerceIn(0f,1f)
         }
         frame?.let { Image(it,"Кейс открывается",layer) }
-            ?: Image(androidx.compose.ui.res.painterResource(if(box==0) R.drawable.unseal_start else R.drawable.start22),"Кейс открывается",layer)
+            ?: Image(androidx.compose.ui.res.painterResource(listOf(R.drawable.unseal_start,R.drawable.start22,R.drawable.startawp)[box]),"Кейс открывается",layer)
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.radialGradient(
-            listOf((if(box==0) Color(0xffffefc1) else Color(0xffc7ffff)).copy(.53f*light*light),tint.copy(.20f*light),Color.Transparent))))
+            listOf(listOf(Color(0xffffefc1),Color(0xffc7ffff),Color(0xffefe1ff))[box].copy(.53f*light*light),tint.copy(.20f*light),Color.Transparent))))
     }
 }

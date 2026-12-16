@@ -6,12 +6,15 @@ import org.junit.Test
 
 class GameTest {
     @Test fun catalogAndOdds() {
-        assertEquals(listOf("АК-47","G22"),cases.map { it.name })
-        assertEquals(41,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
+        assertEquals(listOf("АК-47","G22","AWP"),cases.map { it.name })
+        assertEquals(56,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
         assertEquals(listOf(10,6,4,3,2,1),cases[0].ranges.map { it.count() })
         assertEquals(listOf(6,4,2,2,1),cases[1].ranges.map { it.count() })
         assertEquals(listOf(7991,1600,320,80,8,1),cases[0].odds)
         assertEquals(listOf(7992,1600,320,80,8),cases[1].odds)
+        assertEquals(400,cases[2].cost)
+        assertEquals(cases[1].ranges,cases[2].ranges)
+        assertEquals(cases[1].odds,cases[2].odds)
         for(c in cases) {
             val tickets=(0..9999).map(c::gradeAt)
             assertEquals(c.odds,c.odds.indices.map { grade -> tickets.count { it==grade } })
@@ -53,6 +56,19 @@ class GameTest {
         val won=legendary.trade((1L..5L).toSet()).items.single()
         assertEquals("Сапфировый скарабей",won.skin)
         assertEquals(EXCLUSIVE,won.grade)
+    }
+
+    @Test fun awpContractPreservesExistingCollections() {
+        val old=Game.decode("5000,2,0,0,0,0,0,5,1,0,0|2,1,14,90|1,0,25,230")
+        val next=old.openBatch(2,5,Random(19))
+        assertEquals(3000L,next.balance)
+        assertEquals(old.items,next.items.drop(5))
+        assertTrue(next.items.take(5).all { it.box==2 })
+        val legendary=next.copy(items=next.items.map { if(it.box==2) it.copy(finish=12) else it })
+        val result=legendary.trade((3L..7L).toSet())
+        assertEquals("Небесный монарх",result.items.first().skin)
+        assertEquals(old.items,result.items.drop(1))
+        assertEquals(result,Game.decode(result.encode()))
     }
 
     @Test fun migrate13() {
