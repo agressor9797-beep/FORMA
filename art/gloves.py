@@ -11,10 +11,8 @@ def unit(a):
     return a/np.maximum(np.linalg.norm(a,axis=-1,keepdims=True),1e-8)
 
 # Atlas rectangles in source pixels. The seam runs on the inside of a panel.
-tiles={'palm':(0,0,1024,1024,5),'finger':(0,1024,1024,384,5),
-       'thumb':(0,1408,1024,640,9),'band':(1024,1024,1024,256,6),
-       'pad':(1024,1280,512,768,7),'patch':(1536,1280,512,768,8),
-       'sleeve':(1024,0,1024,1024,10),'leather':(414,147,100,170,6),'heel':(65,49,236,266,6)}
+tiles={'band':(8,8,900,216,6),'sleeve':(1356,1392,688,652,10),
+       'heel':(647,289,152,145,6)}
 def grid(pos,tile):
     rows,cols=pos.shape[:2]
     around=np.gradient(pos,axis=1)
@@ -52,21 +50,6 @@ def loft(control,axis,tile,n=18,steps=3,power=.84,phase=0,fold=0):
     v,faces=grid(pos,tile)
     triangles.append(faces+sum(len(c) for c in chunks))
     chunks.append(v)
-
-def finger(x,y,rz,i,reach=1):
-    # Stagger the proximal joints and gradually curl each fingertip inwards.
-    s=[1.02,1.148,1.046,.898][i]
-    def q(u,z,r,dy=0):
-        curl=np.clip((u+.42)/2.46,0,1)
-        return (x+u,y+dy+curl*[-.04,-.026,.061,.14][i],z,r*s,r*.94*s)
-    bend=[.07,.18,.12,.038][i]
-    loft([q(1.3,-rz-.38,.28,-.05),q(.5,-rz-.47,.53),q(-.15,-rz-.39,.52),
-          q(-.48,-rz*.73,.467),q(-.52,-rz*.03,.47),q(-.43,rz*.5,.448,.016),
-          q(-.36,rz*.86,.462,.035),q(-.08,rz+.323,.45,.041),q(.19,rz+.41,.415,.018),
-          q(.51,rz+.473,.464,.008),q(.93*reach,rz+.437,.413,.149*bend),
-          q(1.36*reach,rz+.425,.431,.413*bend),q(1.68*reach,rz+.371,.389,.72*bend),
-          q(1.88*reach,rz+.327,.336,.96*bend),q(2.047*reach,rz+.31,.058,bend)],
-          (0,1,0),'finger',18,3,.84,0,.026)
 
 
 def wrist(start,end,ax):
@@ -111,82 +94,29 @@ def sleeve(origin,M,scale,tail):
     pos=p[:,None]+r*(np.cos(a)*up[:,None]*1.57+np.sin(a)*side[:,None]*1.36)
     return grid(pos,'sleeve')
 
-def grasp(width,depth,knife=False):
-    # The palm is asymmetric, fuller under the index finger and tapering
-    # from the padded metacarpals into the radial side of the wrist.
-    loft([(-width-.35,-.11,-depth-.33,.74,.144),(-width,-.02,-depth-.421,1.72,.41),
-          (-width+.52,.07,-depth-.548,1.9,.56),(.15,.16,-depth-.63,1.94,.665),
-          (width-.28,.24,-depth-.602,1.93,.683),(width+.41,.18,-depth-.09,1.82,.964),
-          (width+.87,-.105,-.18,1.66,1.193),(width+1.26,-.38,0,1.536,1.098),
-          (width+1.62,-.65,.085,1.24,.933),(width+1.91,-.9,.06,.5,.5)],
-          (0,1,0),'palm',32,4,.78,0,.022)
-    for i in range(4):
-        y=[1.49,.47,-.50,-1.36][i] if knife else [1.71,.718,-.269,-1.164][i]
-        x=-width+[.044,.038,.144,.364][i]
-        if i==0 and not knife:
-            loft([(width,1.48,-depth-.48,.55,.49),(-.58,2.59,-depth-.6,.46,.43),
-                  (-1.6,3.31,-depth-.45,.425,.42),(-2.39,3.79,-depth-.39,.39,.38),
-                  (-3.19,4.27,-depth-.29,.341,.33),(-3.43,4.37,-depth-.25,.048,.045)],(0,1,0),'finger')
-        else:finger(x,y,depth,i,[1,1.178,1.053,.832][i])
-    # Thumb pad continues into the heel. The fingertip settles slightly
-    # towards the weapon, keeping the outer contour free of straight runs.
-    if not knife:
-        # Rounded thenar pad in continuous contact with the grip.
-        loft([(.70,-1.57,depth-.14,.177,.09),(.94,-1.09,depth+.117,.794,.49),
-              (1.29,-.61,depth+.21,.81,.618),(1.60,-.282,depth+.179,.85,.58),
-              (1.959,-.03,depth+.117,.77,.44),(2.14,.42,depth+.18,.22,.11)],
-              (0,1,0),'heel',24,4)
-        loft([(width+1.42,-.75,.18,.72,.54),(width+1.027,-.316,.512,1.138,.719),
-              (width+.577,.169,depth+.366,1.037,.734),(width+.351,.903,depth+.605,.832,.625),
-              (width+.11,1.588,depth+.763,.706,.598),(.824,2.034,depth+.805,.553,.52),
-              (.377,2.327,depth+.773,.515,.491),(-.079,2.425,depth+.683,.487,.455),
-              (-.491,2.491,depth+.541,.514,.473),(-.967,2.517,depth+.446,.457,.43),
-              (-1.297,2.496,depth+.354,.364,.383),(-1.54,2.45,depth+.288,.054,.058)],
-              (0,1,0),'thumb',30,4,.906,0,.026)
-    if knife:
-        # Rounded root of the thumb and a low profile pinched seam.
-        loft([(width+.13,1.32,-depth-.54,.32,.24),(.22,1.607,-depth-.508,.53,.44),
-              (-.18,1.812,-depth-.36,.485,.44),(-.54,2.095,-depth-.1,.402,.433),
-              (-.619,2.36,.18,.318,.315),(-.55,2.49,.31,.057,.063)],
-             (0,1,0),'thumb',16,4)
-        for i in range(4):
-            y=[1.363,.478,-.392,-1.165][i]
-            x=-width+[.059,-.11,.043,.282][i]
-            r=[.416,.464,.415,.343][i]
-            loft([(x-.39,y,-depth-.324,.143,.126),(x-.241,y,-depth-.614,.42*r,.22),
-                 (x+.055,y,-depth-.905,r,.28),(x+.44,y,-depth-1.153,.98*r,.26),
-                 (x+.775,y,-depth-1.247,.74*r,.209),(x+1.045,y,-depth-1.212,.126,.043)],
-                 (0,1,0),'patch',22,4,.82)
-        wrist((width+.80,-.265,-.25),(width+2.94,-1.62,-.13),(0,1,0))
-    else:
-        wrist((width+.998,-.445,-.097),(width+2.827,-1.854,.097),(0,1,0))
 
-def support():
-    loft([(-1.91,-1.18,.048,.11,.21),(-1.61,-1.36,.24,.65,1.12),
-          (-.51,-1.52,.40,1.19,1.297),(.61,-1.418,.422,1.08,1.441),
-          (1.42,-1.2,.29,.878,1.17),(1.73,-1.08,.12,.19,.49)],(0,1,0),'palm',30,4,.82,0,.022)
-    for i in range(4):
-        x=-1.52+i*.94
-        h=1-abs(i-1)*.14
-        loft([(x-.29,-1.95,.28,.375,.385),(x-.12,-1.53,-.85,.49,.45),(x,-.76,-1.26,.46,.45),
-            (x+.06,.02,-1.21,.42,.43),(x+.08,h*.64,-1.16,.389,.39),(x+.13,h*.87,-.84,.348,.345),(x+.15,h*.95,-.53,.1,.09)],(1,0,0),'finger')
-    loft([(1.31,-1.74,.81,.53,.58),(.61,-1.28,1.286,.891,.688),(-.18,-.71,1.45,.713,.62),
-          (-.97,-.198,1.411,.555,.516),(-1.26,-.077,1.36,.453,.453),(-1.87,.042,1.29,.49,.45),
-          (-2.46,.18,1.02,.424,.388),(-2.71,.207,.89,.06,.04)],(0,1,0),'thumb',22,4)
-    wrist((-.25,-1.684,.498),(-.865,-3.968,1.043),(1,0,0))
+from rig import glove
 
 def part(origin,scale,angle,mode,w=1.1,d=.72,tail=None):
     chunks.clear();triangles.clear()
-    if mode=='support':support()
-    else:grasp(w,d,mode=='knife')
-    v=np.concatenate(chunks)
     a=np.deg2rad(angle)
     c,s=np.cos(a),np.sin(a)
-    M=np.array([[c,-s,0],[s,c,0],[0,0,1]])
+    M=np.array([[c,-s,0],[s,c,0],[0,0,1.]])
     if mode=='knife':
-        twist=.25 if angle==-90 else .14
-        c,s=np.cos(twist),np.sin(twist)
-        M=M@np.diag([1,-1,-1])@np.array([[c,0,s],[0,1,0],[-s,0,c]])
+        M=M@np.diag([1,-1,-1])
+    if mode=='support':
+        M=np.array([[0.,-1,0],[0,0,1],[1,0,0]])
+    if mode=='support':
+        wrist((2.10,.13,-1.43),(3.04,.73,-2.82),(0,1,0))
+    elif mode=='knife':
+        wrist((2.56,-.49,-.36),(4.36,-1.29,.34),(0,1,0))
+    else:
+        wrist((2.33,-.57,.14),(3.97,-1.76,.81),(0,1,0))
+    v,faces=glove(w,d,mode,seam,angle)
+    if mode=='support':faces=faces[:,::-1]
+    triangles.append(faces+sum(len(c) for c in chunks))
+    chunks.append(v)
+    v=np.concatenate(chunks)
     v[:,9:]=v[:,9:]@M.T
     v[:,:3]=origin+scale*(v[:,:3]@M.T)
     v[:,3:6]=v[:,3:6]@M.T
@@ -206,12 +136,12 @@ def export(name):
     samples=[]
     for v,ix in meshes:
         faces=v[:,:3][ix]
-        samples.extend([faces[:,0],faces.mean(axis=1),.5*(faces[:,0]+faces[:,1])])
+        samples.append(v[:,:3])
     tree=cKDTree(np.concatenate(samples))
     y,x=np.mgrid[-.625:.625:160j,-1:1:256j]
     channels=[]
     for z in (-.088,0,.088):
-        dist=tree.query(np.stack([x,y,np.full_like(x,z)],axis=2))[0]
+        dist=tree.query(np.stack([x,y,np.full_like(x,z)],axis=2),distance_upper_bound=.28,eps=.035)[0]
         channels.append(np.exp(-dist/(.068 if name in ('22','de') or name.startswith('k') else .035)))
     Image.fromarray((np.stack(channels,-1)*255).astype('uint8')).save(
         raw.parent/'drawable-nodpi'/('contact'+name+'.png'))
@@ -253,18 +183,18 @@ def export(name):
 
 chunks=[];triangles=[];meshes=[]
 for name,center,size,angle,rest in [
-    ('',(.408,-.031,-.024),.058,20,(-.331,.14,-.024)),
-    ('m4',(.412,-.053,0),.057,25,(-.277,.112,0)),
-    ('awp',(.465,-.047,-.019),.048,20,(-.18,.047,-.018))]:
-    part(center,size,angle,'right',1.08,.61,(1.65,-1.21,.67))
-    part(rest,size,0,'support',tail=(-1.20,-1.29,1.03))
+    ('',(.408,-.042,-.011),.056,13,(-.331,.108,-.024)),
+    ('m4',(.412,-.056,0),.056,17,(-.277,.08,0)),
+    ('awp',(.469,-.077,.002),.046,-9,(-.18,.009,-.005))]:
+    part(center,size,angle,'right',1.08,.61,(1.715,-1.26,.68))
+    part(rest,size,0,'support',.96,1.,tail=(-1.20,-1.29,1.03))
     export(name)
-part((.527,-.151,0),.18,20,'right',1.12,.63,(1.54,-1.31,.61))
+part((.533,-.168,0),.166,16,'right',1.12,.63,(1.57,-1.31,.71))
 export('22')
-part((.516,-.166,0),.163,13,'right',1.16,.76,(1.54,-1.31,.61))
+part((.516,-.186,0),.159,12,'right',1.16,.76,(1.57,-1.31,.71))
 export('de')
 for i in range(5):
     curved=i in [2,3]
-    part((.30,.149,0) if curved else (.467,0,0),.140 if curved else .157,-106 if curved else -90,
-        'knife',[.84,.69,1.,1.,1.16][i],.52,(1.48,-1.53,.61))
+    part((.30,.149,0) if curved else (.467,0,0),.132 if curved else .139,-106 if curved else -90,
+        'knife',[.84,.69,1.,1.,1.16][i],.52,(1.48,-1.53,.81))
     export('k'+str(i))

@@ -359,8 +359,8 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                             }
                         } else {
                             if(hands) {
-                                yaw=(yaw+pan.x*65f/size.width).coerceIn(-11f,26f)
-                                pitch=(pitch+pan.y*55f/size.height).coerceIn(-22f,11f)
+                                yaw=(yaw+pan.x*65f/size.width).coerceIn(-6f,31f)
+                                pitch=(pitch+pan.y*55f/size.height).coerceIn(-27f,6f)
                             } else {
                                 yaw+=pan.x*240f/size.width
                                 pitch=(pitch+pan.y*150f/size.height).coerceIn(-88f,88f)

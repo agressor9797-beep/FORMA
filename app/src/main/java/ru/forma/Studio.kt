@@ -45,43 +45,41 @@ internal fun Pose.inHand(box:Int,t:Float,blend:Float=1f,kind:Int=-1):Pose {
     val out=ease(.03f,if(knife) .26f else .32f)
     val back=ease(if(knife) .32f else .38f,.76f)
     val settle=ease(.76f,1f)
-    val sweep=(out-back-(back-settle)*.79f)*blend
-    val arc=(ease(.11f,.51f)-ease(.55f,.96f))*blend
-    val adjust=(ease(.01f,.16f)-ease(.16f,.34f)+
-        .51f*(ease(.6f,.75f)-ease(.75f,.91f)))*blend
+    val sweep=(out-back-(back-settle)*.34f)*blend
+    val arc=(ease(.10f,.40f)-ease(.55f,.93f))*blend
+    val adjust=(ease(.01f,.17f)-ease(.17f,.37f)+
+        .33f*(ease(.63f,.78f)-ease(.78f,.97f)))*blend
     val lag=if(blend==0f) 0f else (ease(.06f,.23f)-ease(.24f,.45f)-
         (ease(.45f,.68f)-ease(.7f,.985f)))*blend
-    val baseYaw=if(knife) -22f else if(pistol) -28f else -41f
-    val basePitch=if(knife) -5f else if(pistol) 2f else 4f
-    val swing=if(knife) 20f else if(pistol) 17f else 15f
-    val tilt=if(knife) 19f else if(pistol) 14f else 16f
-    val y=baseYaw+(yaw-5f+swing*sweep).coerceIn(-16f,21f)
-    val p=basePitch+(pitch+9f+tilt*arc).coerceIn(-13f,20f)
-    // Ease the pull-back as the stock swings into profile. Keep the muzzle
-    // and butt in frame as a pair, including at the manual pitch limits.
-    val turn=((y-baseYaw)/21f).coerceIn(0f,1f)
-    val lift=((p-basePitch)/20f).coerceIn(0f,1f)
+    // Start near the shoulder, then present the finish in profile.
+    val baseYaw=if(knife) -35f else if(pistol) -47f else -56f
+    val basePitch=if(knife) 14f else 10f
+    val swing=if(pistol) 26f else 23f
+    val tilt=if(knife) 14f else if(pistol) -9f else -7f
+    val pan=(yaw-5f+swing*sweep).coerceIn(-11f,26f)
+    val rise=(pitch+9f+tilt*arc).coerceIn(-18f,15f)
+    val turn=(pan/26f).coerceAtLeast(0f)
+    val lift=(rise/15f).coerceAtLeast(0f)
     val z=when {
-        knife -> .92f
-        pistol -> .85f
-        else -> 1.205f-turn*turn*(2-turn)*.20f
+        knife -> .94f
+        pistol -> .862f*(1-.055f*lift)
+        else -> (1.285f-turn*(1.55f-.55f*turn)*.225f)*(1-.09f*lift)
     }
     val baseRoll=when {
-        knife && kind in 2..3 -> -10f
-        knife -> -20f
-        pistol -> -15f
-        else -> -18f
+        knife && kind in 2..3 -> -13f
+        knife -> -21f
+        pistol -> -17f
+        else -> -16f
     }
-    return copy(yaw=y,pitch=p,roll=baseRoll+arc*(if(knife) 12f else 8f)-lag*3f,
-        flex=adjust*(if(knife) .012f else if(pistol) .052f else .016f),follow=lag,
+    return copy(yaw=baseYaw+pan,pitch=basePitch+rise,roll=baseRoll+arc*(if(knife) 10f else 6f)-lag*2f,
+        flex=adjust*(if(knife) .014f else if(pistol) .039f else .015f),follow=lag,
         zoom=zoom*z,held=true,upper=0f,lower=0f,
-        frameX=if(knife) -.02f else if(pistol) -.088f else -.103f,
+        frameX=if(knife) -.02f else if(pistol) -.06f else -.099f,
         frameY=when {
-            knife -> .16f
-            pistol -> .046f*lift
-            box==2 -> -.03f+.169f*lift
-            box==0 -> -.112f+.091f*lift
-            else -> -.112f+.143f*lift
+            knife -> .125f
+            pistol -> .036f+.023f*lift
+            box==2 -> .047f+.057f*lift
+            else -> -.06f+.033f*lift
         })
 }
 

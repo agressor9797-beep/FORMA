@@ -99,7 +99,7 @@ class StudioTest {
         for(item in catalog.distinctBy { it.model }) {
             val rest=pose.inHand(item.box,0f,kind=item.knife)
             assertEquals(rest,pose.inHand(item.box,1f,kind=item.knife))
-            if(item.box==KNIVES) assertEquals(if(item.knife in 2..3) -10f else -20f,rest.roll,0f)
+            if(item.box==KNIVES) assertEquals(if(item.knife in 2..3) -13f else -21f,rest.roll,0f)
         }
     }
 
@@ -136,17 +136,19 @@ class StudioTest {
                 val vertices=data.int
                 val indices=data.int
                 assertTrue(vertices in 1..65535 && indices>0 && indices%3==0)
+                val weights=mutableSetOf<Int>()
                 repeat(vertices) {
                     data.position(data.position()+12)
                     val u=data.short.toInt()
                     val v=data.short.toInt()
                     val material=data.short.toInt()
-                    assertTrue(material in 5..10)
+                    assertTrue(material==6 || material==10 || material in 16..271)
+                    if(material>=16) weights.add(material-16)
                     assertTrue(u in 0..4096 && v in 0..4096)
-                    if(material==9) assertTrue(u<=2048 && v>=2816)
-                    if(material==10) assertTrue(u>=2048 && v<=2048)
+                    if(material==10) assertTrue(u in 2724..4076 && v>=2796)
                     data.short
                 }
+                assertTrue(weights.size>50 && 0 in weights && 255 in weights)
                 repeat(indices) { assertTrue((data.short.toInt() and 65535)<vertices) }
             }
             assertEquals(if(item.box in listOf(0,2,3)) 2 else 1,count)

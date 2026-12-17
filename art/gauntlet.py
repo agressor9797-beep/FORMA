@@ -2,7 +2,7 @@
 from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 out=Path('app/src/main/res/drawable-nodpi')
 random=np.random.default_rng(278)
 colour=Image.new('RGB',(2048,2048)); surface=colour.copy()
@@ -27,12 +27,12 @@ def field(w,h):
     weaveDir=((u//7+v//13)%2)==0
     twill=np.where(weaveDir,np.sin(u*2.7)+np.sin(v*.48)*.7,np.cos(v*2.7)+np.cos(u*.9)*.7)
     carbon=material([42,46,49],10*twill+2*g+7*weaveDir+18*scars,twill*.088+.023*g-scars*.27,.79)
-    leather=material([50,47,45],6*pore+percu*8+3*wrinkle+2*sm+4*broad,pore*.19+wrinkle*.59+percu*.31,.38)
+    leather=material([52,50,45],6*pore+percu*8+3*wrinkle+2*sm+4*broad,pore*.19+wrinkle*.59+percu*.31,.38)
     rubber=material([26,26,27],3*rough+4*g+1.6*sm,g*.055+rough*.13,.26)
     shell=material([69,72,76],3*g+3*sm+22*scars+2*broad,rough*.065+g*.024-scars*.38,.7)
-    linen=material([124,70,41],weave*19+rough*4+g*5+4*sm+5*broad,weave*.21+.13*pits,.16)
+    linen=material([98,84,63],weave*19+rough*4+g*5+4*sm+5*broad,weave*.21+.13*pits,.16)
     cloth=material([52,56,60],weave*14+g*6+4*sm+5*broad,weave*.21+.13*pits,.15)
-    amber=material([242,139,47],5*g+7*rough,g*.11,.31)
+    amber=material([201,142,58],5*g+7*rough,g*.11,.31)
     shade=np.zeros_like(leather[0]);height=np.zeros_like(g);gloss=np.zeros_like(g)
     wear=sat(.46+rough*.14+sm*.17+g*.08)
     layer(-100,leather)
@@ -54,7 +54,7 @@ def sew(d,axis):
     thread=sat((1.12-line)*3.2)
     height+=thread*.94-.46*np.exp(-(d/3)**2)
     shade*=1-.51*np.exp(-(d/3)**2)[...,None]
-    shade=blend(shade,(137+29*np.sin(axis*3+d*2)+rough*11)[...,None],thread[...,None])
+    shade=blend(shade,(128+29*np.sin(axis*3+d*2)+rough*11)[...,None],thread[...,None])
 def rect(cx,cy,w,h,r=8,skew=0):
     a=abs(x-cx-(y-cy)*skew)-w/2+r;b=abs(y-cy)-h/2+r
     return np.hypot(np.maximum(a,0),np.maximum(b,0))+np.minimum(np.maximum(a,b),0)-r
@@ -68,7 +68,7 @@ def perforate(mask,period=18):
 def finish(a,b):
     # Tangent-space slopes and gloss travel together in a single RGB texture.
     dy,dx=np.gradient(gaussian_filter(height,.57))
-    if (a,b)==(1024,1024):dx,dy=dy,dx  # Transposed wristband UV.
+    if (a,b)==(8,8):dx,dy=dy,dx  # Transposed wristband UV.
     packed=np.stack([.5-.48*dx,.5-.48*dy,gloss],axis=-1)
     colour.paste(Image.fromarray(np.clip(shade,0,255).astype('uint8')),(a,b))
     surface.paste(Image.fromarray((sat(packed)*255).astype('uint8')),(a,b))
@@ -80,129 +80,103 @@ def crease(d,amount):
     height+=amount*(ridge-.9*trough)
     shade*=1+((.1*ridge-.31*trough)*amount)[...,None]
 
-def label(cx,cy,text,span,tint,reverse=False):
-    global height,shade
-    # Raised heat transfer on the fastening tab. Rotate with the cuff UV.
-    font=ImageFont.truetype("DejaVuSans-Bold.ttf",84)
-    im=Image.new('L',(512,144))
-    ImageDraw.Draw(im).text((256,72),text,font=font,fill=255,anchor='mm')
-    im=im.crop(im.getbbox()).resize((span,32),Image.Resampling.LANCZOS)
-    if reverse:im=im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    im=im.transpose(Image.Transpose.TRANSPOSE)
-    mask=Image.new('L',(x.shape[1],x.shape[0]))
-    mask.paste(im,(cx-im.width//2,cy-im.height//2))
-    ink=np.asarray(mask,dtype='f')/255*sat(1.04-.73*scars+.09*g)
-    height+=ink*.46
-    shade=blend(shade,np.array(tint,dtype='f')+rough[...,None]*5,ink[...,None])
-
-# Back panel and radial gusset. Orange inlays follow the curved leather edge.
-field(1024,1024)
-layer(-100,rubber)
-for cy in (256,768):
-    v=abs(y-cy)
-    d=np.maximum(v-196+34*np.sin(x*.008),abs(x-505)-365+v*.49)
-    layer(d,linen,.81,stitches=10,axis=x+y*.7)
-    layer(d+24,leather,1.31,stitches=9,axis=x+y*.7)
-    perforate((d<-46)&(x>372),16)
-    for i in range(-2,3):
-        crease(x-680-i*20+.16*v+.004*v*v,.59*sat(1-v/182))
-    layer(rect(470,cy,160,169,26,-.18),rubber,1.9,stitches=10,axis=x+y)
-    layer(rect(470,cy,115,131,18,-.18),carbon,2.1)
-    for i in range(3):
-        layer(rect(475,cy+(i-1)*25,78-i*16,13,4,-.54),amber,2.76)
-    layer(rect(832,cy,82,395,20,.02),cloth,.92,stitches=10,axis=y)
+# The hand is a continuous chart pair. Author the leather panels in
+# chart coordinates, with narrow seams bridging the two finger sides.
+def panel(cx,cy,w,h,tilt,rounding=.72):
+    a=np.deg2rad(tilt)
+    dx=x-cx*scale
+    dy=y-cy*scale
+    u=dx*np.cos(a)+dy*np.sin(a)
+    v=dy*np.cos(a)-dx*np.sin(a)
+    r=rounding*.5*min(w,h)*scale
+    p=abs(u)-.5*w*scale+r
+    q=abs(v)-.5*h*scale+r
+    d=np.hypot(np.maximum(p,0),np.maximum(q,0))+np.minimum(np.maximum(p,q),0)-r
+    return d,u,v
+scale=2048/565
+field(2048,2048)
+layer(-100,leather)
+# Suede on the palm, bringing the lighter finish up the inside of the thumb.
+for data in [(404,224,114,141,25),(508,219,94,34,-12),(351,220,72,61,-14)]:
+    d,u,v=panel(*data)
+    layer(d,linen,.94,stitches=10,axis=u+v)
+    perforate(d<-19,16)
+for data in [(417,275,109,69,-32),(413,186,69,34,10)]:
+    d,u,v=panel(*data)
+    layer(d,rubber,1.15,stitches=10,axis=u+v)
+    for i in range(-2,3):crease(u+i*28+.0018*v*v,.84*sat(-d/21))
+# Ribbed flex zones on the palm side of each digit.
+for data in [(453,100,29,116,14),(394,76,29,126,4),(326,116,22,93,-44),(293,172,18,77,-68)]:
+    d,u,v=panel(*data)
+    layer(d,cloth,.45,stitches=7,axis=v+.6*u)
+    for cy in [-.24,.15]:
+        for i in [-1,0,1]:crease(v-cy*scale*data[3]+i*14+.004*u*u,.88*sat(-d/16))
+    layer(np.maximum(d+5,v+data[3]*.27*scale),rubber,.95,stitches=6,axis=u+v)
+# Outer fingers. Stagger the armour islands along the curled knuckles.
+for index,data in enumerate([(266,303,116,32,-31),(283,400,127,33,13),
+                              (229,465,103,30,37),(164,505,81,24,83),
+                              (178,222,107,34,-26)]):
+    d,u,v=panel(*data)
+    layer(d,linen,.54,stitches=7,axis=u+v)
+    inner=np.maximum(d+13,-u-.38*data[2]*scale)
+    layer(inner,leather,1.05,stitches=7,axis=v+u*.58)
+    perforate((inner<-13)&(u>28),15)
+    for i in range(-2,3):crease(u+16+i*11+.002*v*v,.74*sat(-inner/16))
+    d2=np.maximum(d+9,abs(u+.258*data[2]*scale)-.108*data[2]*scale)
+    layer(d2,rubber,1.91)
+    for i in (-1,0,1):
+        layer(np.maximum(d2+7,abs(u+.258*data[2]*scale+i*16+.19*v)-3.4),shell,2.5)
+# Stretch leather gusset, perforations and curved seams on the back of the hand.
+d,u,v=panel(121,345,126,147,24,.75)
+layer(d,cloth,.84,stitches=10,axis=u+v)
+layer(d+21,leather,1.27,stitches=10,axis=u-v)
+perforate((d<-46)&(u<26),19)
+for i in [-1,0,1]:crease(u+89+i*21+.0016*v*v,.82*sat((-d-21)/40))
+# One articulated shell per knuckle. Rounded recessed edges, a woven
+# substrate, roll-off into vent holes and a single ochre inlay.
+for i,data in enumerate([(189,337,61,44,-27),(178,382,60,44,12),
+                          (148,421,54,39,33),(106,441,46,34,53)]):
+    d,u,v=panel(*data,rounding=.94)
+    layer(d,linen,1.8,stitches=8,axis=u+v)
+    layer(d+13,rubber,2.74)
+    layer(d+23,carbon,3.8,soft=6)
+    height+=sat((-d-18)/54)*2.7
+    for j in [-1,0,1]:
+        slot=np.maximum(d+36,abs(u+j*26+.19*v)-5)
+        layer(slot,amber if i==0 and j==-1 else rubber,4.2)
 finish(0,0)
 
-# Ripstop twill, with a broken, layered tiger-stripe overprint.
-field(1024,1024)
-layer(-100,cloth)
-stone=noise(12)*.54+noise(39)+.16*rough
-band=(x*.034+.013*y+1.4*stone+noise(56))
-pattern=np.sin(band)+.21*noise(4)+.065*g
-shade*=np.array([.78,.82,.86])
-shade*=1+(.22*(pattern>.22)-.39*(pattern<-.14)-.13*(pattern<-.84))[...,None]
-shade+=np.array([25,21,16])*(sat((pattern-.91)*12)*sat(stone+.23))[...,None]
-rip=((x%23<2)|(y%23<2))
-shade*=1+.112*rip[...,None]
-height+=.07*rip
-for cy in (0,512,1024):
-    d=abs(y-cy)-35-17*np.cos(.006*x)
-    layer(d,rubber,1,stitches=9,axis=x)
-    layer(d+17,cloth,1.24,stitches=7,axis=x)
-layer(x-108,rubber,1.2,stitches=10,axis=y)
-layer(x-87,leather,1.54,stitches=8,axis=y)
-for i in range(2):layer(abs(x-45-18*i)-2.8,rubber,1.7)
-finish(1024,0)
-
-# Reinforced finger tips, flex gussets, accordion pleats and a thumb welt.
-for top,h in [(1024,384),(1408,640)]:
-    field(1024,h)
-    layer(-100,rubber)
-    for k in (.25,.75):
-        v=abs(y-k*h)
-        panel=v-h*.213+9*np.cos(x*.023)
-        layer(panel,linen,.58,stitches=7,axis=x)
-        tip=np.maximum(panel+16,(651 if h==384 else 698)-x+.003*v*v)
-        layer(tip,leather,1.23,stitches=9,axis=x+y*.6)
-        perforate((tip<-16)&(x<861),14)
-        for cx in (679,687,694):
-            crease(x-cx-.003*v*v,.59*sat((-tip-7)/15))
-        layer(np.maximum(891-x+.20*v,panel+12),rubber,1.56,stitches=8,axis=y+x*.8)
-        d=np.maximum(panel+15,abs(x-364)-270+.43*v)
-        layer(d,leather,1.2,stitches=8,axis=x+y*.72)
-        for cx in ([232,498] if h==384 else [256]):
-            for offset in range(-2,3):
-                crease(x-cx-offset*14-.0018*v*v,.7*sat(-d/28))
-        if h==640:
-            d=rect(418,k*h,185,159,47,.17)
-            layer(d,cloth,1.6,stitches=9,axis=x+y*.84)
-            layer(d+19,rubber,2.5)
-            layer(d+28,carbon,2.9)
-            for i in (-1,0,1):
-                layer(rect(419+i*22,k*h,9,65,4,.34),amber if i==-1 else shell,3.55)
-            perforate((x>143)&(x<204)&(v<71),12)
-        else:
-            layer(rect(365,k*h,113,107,21,.08),rubber,1.86,stitches=7,axis=x+y)
-            layer(rect(365,k*h,85,81,18,.08),carbon,2.3)
-            for i in range(-2,3):crease(x-625-i*10+.08*v,.95*sat((68-v)/21))
-            for cx in (817,827,833):crease(x-cx+.012*v*v,.68*sat((74-v)/38))
-    finish(0,top)
-
-# Adjustable wristband. Use most of the available resolution around the wrist.
-field(256,1024)
-layer(-100,cloth)
-for cy in (256,768):
-    d=rect(123,cy,233,455,39)
-    layer(d,leather,.83,stitches=10,axis=y+.8*x)
-    layer(d+22,rubber,1.47,stitches=9,axis=y+.79*x)
-    layer(rect(125,cy,147,304,16),carbon,1.95)
-    layer(rect(139,cy,83,215,12),rubber,2.38)
-    for i in range(-2,3):
-        layer(rect(77,cy+35*i,12,24,4,.2),shell,2.59)
-    label(140,cy,'FORMA',165,[183,175,161],True)
-    for j in (-1,1):
-        layer(rect(125,cy+j*175,124,10,4),amber,2.18)
-# The strap shares a horizontal row in the atlas. Transpose the image and
-# slope axes together. Its UVs are transposed in the mesher.
-shade=shade.transpose(1,0,2);height=height.T;gloss=gloss.T
-finish(1024,1024)
-field(512,768)
+# Fastening strap and stretch binding. The long direction follows the wrist.
+field(216,900)
 layer(-100,rubber)
-for cy in (192,576):
-    d=rect(250,cy,401,263,85,.09)
-    layer(d,leather,1.1,stitches=10,axis=x+.73*y)
-    layer(d+28,rubber,1.8)
-    layer(d+42,carbon,2.12)
-    for i in (-1,0,1):layer(rect(259+i*65,cy,19,131-28*abs(i),9,.27),rubber,2.75)
-finish(1024,1280)
-field(512,768)
-layer(-100,leather)
-for cy in (192,576):
-    d=rect(243,cy,431,312,87,.09)
-    layer(d,linen,1,stitches=9,axis=x+y*.77)
-    layer(d+20,rubber,1.5)
-    layer(d+39,carbon,1.88)
-    for i in (-1,0,1):layer(rect(252+i*69,cy,21,136-i*21,8,.27),amber if i==1 else shell,2.51)
-finish(1536,1280)
+for cy in (225,675):
+    d=rect(107,cy,187,426,35,.017)
+    layer(d,cloth,1,stitches=12,axis=x+y)
+    layer(d+21,leather,1.25,stitches=9,axis=x-y)
+    layer(rect(111,cy,112,248,32),rubber,2)
+    layer(rect(111,cy,95,214,21),carbon,2.67)
+    for i in range(-2,3):
+        layer(rect(111,cy+i*33,66,12,5,-.4),amber if i==2 else shell,3.2)
+    layer(rect(111,cy-159,111,12,4),linen,1.85)
+shade=shade.transpose(1,0,2);height=height.T;gloss=gloss.T
+finish(8,8)
+field(170,170)
+layer(-100,rubber)
+finish(640,274)
+# Dense, dark navy cotton, sun-faded on raised seams. Keep the sleeve
+# low in contrast so the eye goes to the finish on the weapon.
+field(688,652)
+layer(-100,cloth)
+shade*=np.array([.56,.60,.637])
+rip=((x%17==0)|(y%17==0))
+shade*=1+.113*rip[...,None]
+height+=.07*rip
+for cy in (0,326,652):
+    d=abs(y-cy)-24-11*np.cos(.009*x)
+    layer(d,rubber,.74,stitches=7,axis=x)
+    layer(d+10,cloth,1.23,stitches=7,axis=x)
+layer(x-55,rubber,.87,stitches=8,axis=y)
+for i in range(2):layer(abs(x-23-15*i)-2.5,leather,1.35)
+finish(1356,1392)
 colour.save(out/'gauntlet.webp',quality=95,method=4)
 surface.save(out/'gauntlet_norm.webp',quality=94,method=4)
