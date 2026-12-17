@@ -1,0 +1,23 @@
+name: Publish original signed FORMA 2.7
+on:
+  push:
+    branches: [distribution/original-2.7]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the original package and publish the prepared release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo '245d306c87e8716cc4f1c76c68332e83548924d7508f0927d018e3078a838d4d  Forma-2.7.apk' | sha256sum --check
+          sha256sum --check Forma-2.7.apk.sha256
+          test "$(gh release view original-2.7 --json isDraft --jq .isDraft)" = true
+          gh release upload original-2.7 Forma-2.7.apk Forma-2.7.apk.sha256
+          gh release edit original-2.7 --draft=false
