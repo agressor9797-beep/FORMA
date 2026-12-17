@@ -82,7 +82,36 @@ def render(b,subset=None,yaw=5,pitch=-9,wear=0.,scale=2):
         tex.release()
     for part in parts:part.release()
     fb.release()
-if __name__=='__main__':
+if __name__=='__main__' and '--knives' not in sys.argv:
     sample=[[1,21,25],[2,11,14],[0,11,14],[0,18,23],[2,18,19]]
     for b in ([4] if '--de' in sys.argv else range(5)):
         render(b,[0] if '--masks' in sys.argv else sample[b] if '--sample' in sys.argv else None,scale=1 if '--sample' in sys.argv else 2)
+
+def knives():
+    p['wear']=0.
+    p['eclipse']=-1
+    w=1480
+    for kind in range(5):
+        h=[510,484,784,784,484][kind]
+        parts=list(geometry('k'+str(kind)))
+        fb=ctx.simple_framebuffer((w*2,h*2),components=4)
+        fb.use()
+        pose(5,-9)
+        p['framing']=(1.,w/h,0.,0.)
+        for i in ([kind] if '--masks' in sys.argv else range(kind,15,5)):
+            tex=put('kpaint'+str(i),0)
+            p['material']=(1,3 if i>=12 else 2,2)
+            p['polish']=.98 if i>=10 else .79 if i>=6 else .49
+            p['film']=.82 if i>=10 else .36 if i>=6 else .08
+            fb.clear()
+            for vao in parts:vao.render()
+            im=Image.frombytes('RGBA',fb.size,fb.read(components=4)).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            im=im.resize((w,h),Image.Resampling.LANCZOS)
+            print(i,im.getbbox())
+            if '--masks' in sys.argv:im.getchannel('R').save(dest/f'patinak{kind}.webp',quality=95)
+            else:im.save(dest/f'kskin{i}.webp',quality=95)
+            tex.release()
+        for part in parts:part.release()
+        fb.release()
+
+if __name__=='__main__' and '--knives' in sys.argv: knives()

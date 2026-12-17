@@ -80,7 +80,22 @@ val cases = listOf(Collection("АК-47",250,0xFFFFB46C,
     Finish("Ядовитая кобра",1750), Finish("Золотой инквизитор",2110), Finish("Кровавая роза",2460),
     Finish("Императорский дракон",5700), Finish("Гнев Анубиса",7000),
     Finish("Золотой император",22500), Finish("Пожиратель миров",85000)
+)),Collection("Ножи",950,0xFF67EAB9,
+    listOf(0..5,6..9,10..11,12..13,14..14),
+    listOf(7992,1600,320,80,8),listOf(
+    Finish("Холодный прокат",310), Finish("Морёный орех",340), Finish("Древняя бронза",370),
+    Finish("Седой дамаск",410), Finish("Дюна",440), Finish("Белая керамика",470),
+    Finish("Изумрудный грот",1100), Finish("Побежалость",1200),
+    Finish("Штормовой фронт",1380), Finish("Кровавый шёлк",1520),
+    Finish("Полярная дуга",4100), Finish("Магма",4900),
+    Finish("Огненный опал",13000), Finish("Аметистовая ночь",15000),
+    Finish("Солнечный венец",50000)
 )))
+
+const val KNIVES=5
+internal val knifeNames=listOf("Штык-нож","Стилет","Коготь","Керамбит","Бабочка")
+internal val Item.knife get()=if(box==KNIVES) finish%5 else -1
+internal val Item.model get()=if(box==KNIVES) knifeNames[knife] else cases[box].name
 val grades = listOf("Обычный","Редкий","Эпический","Легендарный","Эксклюзивный","Секретный")
 data class Item(val serial: Long, val box: Int, val finish: Int, val wear: Int) {
     val grade get() = cases[box].ranges.indexOfFirst { finish in it }

@@ -10,6 +10,7 @@ uniform float wear;
 uniform float polish;
 uniform float eclipse;
 uniform float voidEye;
+uniform float film;
 
 // Reflection of an elongated studio light. Lacquer resolves narrower highlights.
 float panel(vec2 p,vec2 extent,float blur) {
@@ -59,6 +60,12 @@ void main(){
     vec3 r=reflect(-eye,n);
     float facing=clamp(dot(n,eye),0.,1.);
     float fresnel=pow(1.-facing,3.);
+    if(film>0. && uv.z>.5 && uv.z<1.5) {
+        float phase=dot(r,vec3(2.4,1.9,1.4))+local.x*3.1+pigment.g*1.1;
+        vec3 hue=.5+.5*cos(vec3(phase)+vec3(0.,2.094,4.189));
+        color=mix(color,color*(.68+.54*hue)+.19*hue,film);
+        spec+=film*hue*.42;
+    }
     float key=max(0.,dot(n,normalize(vec3(-.44,.78,.62))));
     float bounce=max(0.,dot(n,normalize(vec3(.72,-.52,.41))));
     vec3 diffuse=color*(vec3(.45,.48,.54)+vec3(.91,.855,.79)*key+vec3(.23,.18,.13)*bounce);

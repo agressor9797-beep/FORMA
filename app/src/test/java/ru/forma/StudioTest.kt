@@ -17,7 +17,7 @@ class StudioTest {
     private val res get()=ApplicationProvider.getApplicationContext<Context>().resources
 
     @Test fun allMeshChunksHaveValidLightingAndIndices() {
-        for(id in listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4,R.raw.studiode)) {
+        for(id in listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4,R.raw.studiode)+knifeMeshes.toList()) {
             val data=ByteBuffer.wrap(res.openRawResource(id).use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
             var lo=255
             var hi=0
@@ -58,5 +58,23 @@ class StudioTest {
             assertEquals(1,attributes.size%2)
             assertEquals(android.opengl.EGL14.EGL_NONE,attributes.last())
         }
+    }
+
+    @Test fun knifeArtworkAndHingesMatch() {
+        val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+        fun size(id:Int):Pair<Int,Int> {
+            BitmapFactory.decodeResource(res,id,options)
+            assertTrue(options.outWidth>0)
+            return options.outWidth to options.outHeight
+        }
+        val knives=catalog.filter { it.box==KNIVES }
+        assertEquals(15,knives.size)
+        knives.forEach { assertEquals(size(knifeMasks[it.knife]),size(art[it.box][it.finish])) }
+        val data=ByteBuffer.wrap(res.openRawResource(knifeMeshes[4]).use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(3) {
+            val bytes=data.int*20+data.int*2
+            data.position(data.position()+bytes)
+        }
+        assertFalse(data.hasRemaining())
     }
 }

@@ -34,7 +34,7 @@ internal val disabledSurface = Color(0xff293240)
 internal val gold = Color(0xffffb56d)
 internal val round = RoundedCornerShape(18.dp)
 internal val rarity = listOf(0xff619bff,0xffbb87ff,0xffff78cc,0xffff6868,0xffffc64b,0xffffeca7).map { Color(it) }
-internal val crates = listOf(R.drawable.case47,R.drawable.case22,R.drawable.caseawp,R.drawable.casem4,R.drawable.casede)
+internal val crates = listOf(R.drawable.case47,R.drawable.case22,R.drawable.caseawp,R.drawable.casem4,R.drawable.casede,R.drawable.casek)
 internal val art = listOf(listOf(
     R.drawable.ak0, R.drawable.ak1, R.drawable.ak2, R.drawable.ak3, R.drawable.ak4,
     R.drawable.ak5, R.drawable.ak6, R.drawable.ak7, R.drawable.ak8, R.drawable.ak9,
@@ -60,6 +60,10 @@ internal val art = listOf(listOf(
     R.drawable.dskin5, R.drawable.dskin6, R.drawable.dskin7, R.drawable.dskin8, R.drawable.dskin9,
     R.drawable.dskin10, R.drawable.dskin11, R.drawable.dskin12, R.drawable.dskin13, R.drawable.dskin14,
     R.drawable.dskin15, R.drawable.dskin16, R.drawable.dskin17, R.drawable.dskin18, R.drawable.dskin19
+),listOf(
+    R.drawable.kskin0, R.drawable.kskin1, R.drawable.kskin2, R.drawable.kskin3, R.drawable.kskin4,
+    R.drawable.kskin5, R.drawable.kskin6, R.drawable.kskin7, R.drawable.kskin8, R.drawable.kskin9,
+    R.drawable.kskin10, R.drawable.kskin11, R.drawable.kskin12, R.drawable.kskin13, R.drawable.kskin14
 ))
 
 internal fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."

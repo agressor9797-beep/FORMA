@@ -14,9 +14,36 @@ import android.view.TextureView
 import android.view.Choreographer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.sin
+import kotlin.math.PI
 
 internal data class Pose(val yaw: Float=5f, val pitch: Float=-9f, val zoom: Float=1f,
-                         val x: Float=0f, val y: Float=0f, val phase: Float=0f)
+                         val x: Float=0f, val y: Float=0f, val phase: Float=0f,
+                         val roll:Float=0f,val upper:Float=0f,val lower:Float=0f)
+
+internal val knifeMeshes=intArrayOf(R.raw.studiok0,R.raw.studiok1,R.raw.studiok2,R.raw.studiok3,R.raw.studiok4)
+
+// Each display move starts and ends at the viewer's resting pose.
+internal fun Pose.flourish(kind:Int,t:Float):Pose {
+    if(t<=0f || t>=1f || kind !in 0..4) return this
+    fun smooth(start:Float,end:Float):Float {
+        val x=((t-start)/(end-start)).coerceIn(0f,1f)
+        return x*x*(3-2*x)
+    }
+    val u=smooth(0f,1f)
+    val wave=sin(PI*u).toFloat()
+    val swing=sin(2*PI*u).toFloat()
+    val fit=zoom*(1f-.42f*(smooth(0f,.26f)-smooth(.74f,1f)))
+    return when(kind) {
+        0 -> copy(pitch=pitch+360*u,yaw=yaw+22*swing,roll=9f*wave)
+        1 -> copy(yaw=yaw+360*u,pitch=pitch+27*swing,roll=-16*wave)
+        2 -> copy(pitch=pitch-32*wave,yaw=yaw+65*swing,roll=-27*wave,zoom=zoom*(1-.18f*wave))
+        3 -> copy(roll=360*smooth(.16f,.84f),pitch=pitch+24*swing,zoom=fit)
+        else -> copy(roll=12*swing,pitch=pitch-19*wave,zoom=fit,
+            upper=151*(smooth(.12f,.46f)-smooth(.52f,.83f)),
+            lower=-151*(smooth(.21f,.54f)-smooth(.60f,.92f)))
+    }
+}
 
 // A TextureView clips with the scrollable dialog. Draw only when the camera moves.
 internal class StudioView(context: Context, private val item: Item, private val paint: Int,
@@ -163,7 +190,8 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glEnable(GL_DEPTH_TEST)
         glClearColor(0f,0f,0f,0f)
         // Each chunk uses 16-bit indices and nine signed shorts plus two lighting bytes per vertex.
-        val bytes=res.openRawResource(listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4,R.raw.studiode)[item.box]).use { it.readBytes() }
+        val model=if(item.box==KNIVES) knifeMeshes[item.knife] else listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4,R.raw.studiode)[item.box]
+        val bytes=res.openRawResource(model).use { it.readBytes() }
         val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
         data.put(bytes).rewind()
         fun upload(target: Int,size: Int): Int {
@@ -203,7 +231,11 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glUniform1f(uniform("voidEye"),if(item.box==4 && item.grade==SECRET) 1f else 0f)
         glUniform1f(uniform("wear"),item.wear/1000f)
         val i=item.finish
-        if(item.box==4) {
+        if(item.box==KNIVES) {
+            glUniform3f(uniform("material"),1f,if(i>=12) 3f else 2f,2f)
+            glUniform1f(uniform("polish"),if(i>=10) .98f else if(i>=6) .79f else .49f)
+            glUniform1f(uniform("film"),if(i>=10) .82f else if(i>=6) .36f else .08f)
+        } else if(item.box==4) {
             val trim=if(i in listOf(14,16,17,18)) 3f else 2f
             glUniform3f(uniform("material"),if(i in listOf(0,2,4,6,7,10,12)) 0f else 1f,trim,trim)
             glUniform1f(uniform("polish"),if(i in listOf(2,6,8,12,14,17,18,19)) .91f else if(i<8) .31f else .62f)
@@ -223,17 +255,27 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         check(glGetError()==GL_NO_ERROR)
     }
 
+    private val articulated=FloatArray(16)
+
     fun draw(w: Int,h: Int,p: Pose) {
         if(failed || w<=0 || h<=0) return
         if(program==0) prepare()
         glViewport(0,0,w,h)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
-        Matrix.setRotateM(matrix,0,p.pitch,1f,0f,0f)
+        Matrix.setRotateM(matrix,0,p.roll,0f,0f,1f)
+        Matrix.rotateM(matrix,0,p.pitch,1f,0f,0f)
         Matrix.rotateM(matrix,0,p.yaw,0f,1f,0f)
         glUniform1f(uniform("eclipse"),if(item.grade==SECRET) p.phase else -1f)
         glUniformMatrix4fv(uniform("rotation"),1,false,matrix,0)
         glUniform4f(uniform("framing"),p.zoom,p.zoom*w/h,p.x*2/w,-p.y*2/h)
-        parts.forEach { part ->
+        parts.forEachIndexed { index,part ->
+            if(item.knife==4 && index>0) {
+                val pivot=if(index==1) .06435f else -.06435f
+                Matrix.translateM(articulated,0,matrix,0,.024f,pivot,0f)
+                Matrix.rotateM(articulated,0,if(index==1) p.upper else p.lower,0f,0f,1f)
+                Matrix.translateM(articulated,0,-.024f,-pivot,0f)
+                glUniformMatrix4fv(uniform("rotation"),1,false,articulated,0)
+            }
             glBindBuffer(GL_ARRAY_BUFFER,part.vertices)
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,part.indices)
             for(i in 0..2) {

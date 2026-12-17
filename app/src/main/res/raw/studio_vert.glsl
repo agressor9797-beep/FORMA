@@ -12,7 +12,7 @@ varying mediump vec3 uv;
 varying mediump vec3 local;
 void main(){
     local=position/16000.0;
-    vec3 p=(rotation*vec4(local,0.0)).xyz;
+    vec3 p=(rotation*vec4(local,1.0)).xyz;
     viewPos=p;
     lighting=baked;
     float w=1.0-p.z*0.17;

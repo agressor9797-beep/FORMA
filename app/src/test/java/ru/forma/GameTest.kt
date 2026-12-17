@@ -6,8 +6,8 @@ import org.junit.Test
 
 class GameTest {
     @Test fun catalogAndOdds() {
-        assertEquals(listOf("АК-47","G22","AWP","M4A1-S","Desert Eagle"),cases.map { it.name })
-        assertEquals(101,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
+        assertEquals(listOf("АК-47","G22","AWP","M4A1-S","Desert Eagle","Ножи"),cases.map { it.name })
+        assertEquals(116,cases.flatMap { it.finishes }.map { it.name }.distinct().size)
         assertEquals(listOf(10,6,4,3,2,1),cases[0].ranges.map { it.count() })
         assertEquals(listOf(6,4,2,2,1),cases[1].ranges.map { it.count() })
         assertEquals(listOf(7991,1600,320,80,8,1),cases[0].odds)
@@ -18,7 +18,7 @@ class GameTest {
         assertEquals(500,cases[3].cost)
         assertEquals(listOf(10,6,4,3,2),cases[3].ranges.map { it.count() })
         assertEquals(cases[1].odds,cases[3].odds)
-        assertEquals(101,catalog.map { it.albumIndex }.distinct().size)
+        assertEquals(116,catalog.map { it.albumIndex }.distinct().size)
         for(c in cases) {
             val tickets=(0..9999).map(c::gradeAt)
             assertEquals(c.odds,c.odds.indices.map { grade -> tickets.count { it==grade } })
@@ -220,5 +220,36 @@ class GameTest {
         assertFalse(restored.discovered(0))
         assertFalse(Game().open(0,rng).discovered(4))
         assertTrue(restored.open(0,rng).discovered(0))
+    }
+
+    @Test fun knivesSaveTradeAndCompleteAlbum() {
+        val c=cases[KNIVES]
+        assertEquals(950,c.cost)
+        assertEquals(cases[1].odds,c.odds)
+        val store=marketItems.filter { it.box==KNIVES }
+        assertEquals(listOf(3,3,3,3,3),knifeNames.map { model -> store.count { it.model==model } })
+        assertEquals((101..115).toList(),store.map { it.albumIndex })
+        val batch=Game().openBatch(KNIVES,5,Random(1))
+        assertEquals(250L,batch.balance)
+        assertEquals(batch,Game.decode(batch.encode()))
+        val bought=store.fold(Game(balance=500000)) { g,item -> g.buy(item,399) }
+        val traded=bought.trade(bought.items.filter { it.grade==0 }.take(5).map { it.serial }.toSet())
+        assertEquals(1,traded.items.first().grade)
+        assertEquals(KNIVES,traded.items.first().box)
+        val restored=Game.decode(traded.sell(traded.items.first().serial).encode())
+        assertEquals(15,restored.progress.seen.bitCount())
+        assertEquals(restored.balance+5000,restored.collectAlbum(KNIVES).balance)
+    }
+
+    @Test fun allFiveFlourishesAreDistinctAndReturnToRest() {
+        val start=Pose()
+        assertEquals(5,knifeNames.indices.map { start.flourish(it,.36f) }.distinct().size)
+        for(i in knifeNames.indices) {
+            assertEquals(start,start.flourish(i,0f))
+            assertEquals(start,start.flourish(i,1f))
+        }
+        val pose=start.flourish(4,.48f)
+        assertTrue(pose.upper>140f && pose.lower< -120f)
+        assertEquals(start,start.flourish(-1,.5f))
     }
 }

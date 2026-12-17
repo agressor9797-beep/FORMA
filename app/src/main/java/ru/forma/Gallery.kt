@@ -3,8 +3,6 @@ package ru.forma
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.*
@@ -73,24 +71,25 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
         verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(16.dp,6.dp,16.dp,20.dp)) {
         item { Text("Витрина",fontSize=28.sp,fontWeight=Bold) }
         item {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-              val width=((maxWidth-32.dp)/5).coerceAtLeast(68.dp)
-              val tabs=rememberLazyListState()
-              LaunchedEffect(index) { tabs.animateScrollToItem(index) }
-              LazyRow(state=tabs,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                items(cases.size) { id ->
-                    val box=cases[id]
-                    val color=Color(box.tint)
-                    val active=id==index
-                    Column(Modifier.width(width).clip(round).background(if(active) color.copy(.14f) else panel)
-                        .border(1.dp,if(active) color else muted.copy(.18f),round)
-                        .clickable { if(active) show(id) else select(id) }.padding(horizontal=3.dp,vertical=8.dp),
-                        horizontalAlignment=Alignment.CenterHorizontally) {
-                        Image(painterResource(crates[id]),null,Modifier.fillMaxWidth().height(45.dp))
-                        Text(if(id==4) "DE" else box.name,color=foreground,fontSize=13.sp,fontWeight=Bold,maxLines=1)
-                        Text(credits(box.cost),color=color,fontSize=13.sp)
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                cases.indices.chunked(3).forEach { group ->
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        group.forEach { id ->
+                            val box=cases[id]
+                            val color=Color(box.tint)
+                            val active=id==index
+                            Row(Modifier.weight(1f).clip(round).background(if(active) color.copy(.14f) else panel)
+                                .border(1.dp,if(active) color else muted.copy(.18f),round)
+                                .clickable { if(active) show(id) else select(id) }.padding(horizontal=5.dp,vertical=7.dp),
+                                verticalAlignment=Alignment.CenterVertically) {
+                                Image(painterResource(crates[id]),null,Modifier.weight(1f).height(41.dp))
+                                Column(Modifier.padding(start=3.dp)) {
+                                    Text(if(id==4) "DE" else box.name,color=foreground,fontSize=12.sp,lineHeight=17.sp,fontWeight=Bold,maxLines=1)
+                                    Text(credits(box.cost),color=color,fontSize=12.sp,lineHeight=17.sp,maxLines=1)
+                                }
+                            }
+                        }
                     }
-                }
                 }
             }
         }
@@ -179,6 +178,7 @@ internal fun ColumnScope.CaseContents(discovered: Boolean, index: Int, balance: 
 }
 
 private val previews=LruCache<Int,ImageBitmap>(30)
+internal val knifeMasks=intArrayOf(R.drawable.patinak0,R.drawable.patinak1,R.drawable.patinak2,R.drawable.patinak3,R.drawable.patinak4)
 private val wearMasks=intArrayOf(R.drawable.patina0,R.drawable.patina1,R.drawable.patina2,R.drawable.patina3,R.drawable.patina4)
 @Composable
 private fun skinBitmap(id: Int, full: Boolean): ImageBitmap {
@@ -194,7 +194,7 @@ private fun skinBitmap(id: Int, full: Boolean): ImageBitmap {
 internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
     val bitmap=skinBitmap(art[item.box][item.finish],full)
     val wear=(item.wear/1000f).coerceIn(0f,1f)
-    val mask=if(wear>0) skinBitmap(wearMasks[item.box],full) else null
+    val mask=if(wear>0) skinBitmap(if(item.box==KNIVES) knifeMasks[item.knife] else wearMasks[item.box],full) else null
     val filter=remember(wear) {
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f-.22f*wear) })
     }
@@ -237,7 +237,7 @@ internal fun Tile(item: Item, tag: String, modifier: Modifier = Modifier, starre
             Text(tag,color=accent,fontSize=12.sp,fontWeight=Bold,maxLines=1)
         }
         Skin(item,Modifier.fillMaxWidth().height(78.dp))
-        Text(cases[item.box].name,color=muted,fontSize=12.sp)
+        Text(item.model,color=muted,fontSize=12.sp)
         Text(item.skin,color=foreground,fontWeight=Bold,fontSize=15.sp,minLines=2,maxLines=2,overflow=TextOverflow.Ellipsis)
         GradeLabel(g,12.sp)
     }
@@ -268,6 +268,10 @@ private val finishes = listOf(listOf(
     R.drawable.dpaint5, R.drawable.dpaint6, R.drawable.dpaint7, R.drawable.dpaint8, R.drawable.dpaint9,
     R.drawable.dpaint10, R.drawable.dpaint11, R.drawable.dpaint12, R.drawable.dpaint13, R.drawable.dpaint14,
     R.drawable.dpaint15, R.drawable.dpaint16, R.drawable.dpaint17, R.drawable.dpaint18, R.drawable.dpaint19
+),listOf(
+    R.drawable.kpaint0, R.drawable.kpaint1, R.drawable.kpaint2, R.drawable.kpaint3, R.drawable.kpaint4,
+    R.drawable.kpaint5, R.drawable.kpaint6, R.drawable.kpaint7, R.drawable.kpaint8, R.drawable.kpaint9,
+    R.drawable.kpaint10, R.drawable.kpaint11, R.drawable.kpaint12, R.drawable.kpaint13, R.drawable.kpaint14
 ))
 
 @Composable
@@ -277,13 +281,24 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
     val ready = remember(item,artOnly,use3D) { mutableStateOf(false) }
     var yaw by remember(item,artOnly,use3D) { mutableFloatStateOf(5f) }
     var pitch by remember(item,artOnly,use3D) { mutableFloatStateOf(-9f) }
+    val knife=item.box==KNIVES && use3D && !artOnly
+    var replay by remember(item,use3D,artOnly) { mutableIntStateOf(0) }
+    val flourish=remember(item,use3D,artOnly) { Animatable(1f) }
+    val active=knife && ready.value
+    if(active && replay>=0) key(replay) {
+        MotionEffect(item) {
+            flourish.snapTo(0f)
+            flourish.animateTo(1f,tween(if(item.knife==4) 1950 else 1680,easing=LinearEasing))
+        }
+    }
     val motion = spring<Float>(dampingRatio=.92f,stiffness=260f)
     val turn by animateFloatAsState(yaw,motion,label="turn")
     val tilt by animateFloatAsState(pitch,motion,label="tilt")
     val zoomed by animateFloatAsState(scale,motion,label="zoom")
     val shift by animateOffsetAsState(offset,spring(dampingRatio=.92f,stiffness=260f),label="pan")
-    fun reset() { scale=1f; offset=Offset.Zero; yaw=5f; pitch=-9f }
+    fun reset() { replay=-1; scale=1f; offset=Offset.Zero; yaw=5f; pitch=-9f }
     fun level(value: Float) {
+        replay=-1
         scale=value.coerceIn(1f,4f)
         offset=Offset.Zero
     }
@@ -294,6 +309,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
             }.pointerInput(item,artOnly,use3D) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed=false)
+                    if(knife) replay=-1
                     do {
                         val event=awaitPointerEvent()
                         val pan=event.calculatePan()
@@ -327,7 +343,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                 view.fillMaxHeight(),contentScale=ContentScale.Fit)
             else key(item) {
                 // Keep both layers in fixed slots. Frame availability affects drawing only.
-                Skin(item,view.aspectRatio(if(item.box==1 || item.box==4) 1.47f else 2.85f).drawWithContent {
+                Skin(item,view.aspectRatio(when { item.knife in 2..3 -> 1480f/784; item.box==1 || item.box==4 -> 1.47f; else -> 2.85f }).drawWithContent {
                     if(!ready.value) drawContent()
                 },full=true)
                 if(use3D) {
@@ -336,7 +352,10 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                     AndroidView(
                         factory={ ctx -> StudioView(ctx,item,finishes[item.box][item.finish],graphics) { ready.value=it } },
                         modifier=Modifier.matchParentSize(),
-                        update={ it.move(Pose(turn,tilt,zoomed*reveal,shift.x,shift.y,phase?.value ?: 0f)) }
+                        update={
+                            val pose=Pose(turn,tilt,zoomed*reveal,shift.x,shift.y,phase?.value ?: 0f)
+                            it.move(if(active && replay>=0) pose.flourish(item.knife,flourish.value) else pose)
+                        }
                     )
                 }
             }
@@ -346,6 +365,13 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
             TextButton({ reset() }) { Text(String.format(Locale("ru"),"%.1f×",scale)) }
             TextButton({level(scale+.5f)},enabled=scale<4f) { Text("+",fontSize=22.sp) }
             OutlinedButton({setArt(!artOnly)}) { Text(if(artOnly) "Скин" else "Рисунок") }
+        }
+        if(active) {
+            TextButton({
+                val next=replay+1
+                reset()
+                replay=next
+            },enabled=!flourish.isRunning) { Text("Повторить анимацию") }
         }
         Text(if(ready.value) "Вращайте пальцем · Увеличивайте двумя" else "Двойное касание или два пальца",
             fontSize=12.sp,color=muted)
@@ -396,8 +422,8 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                         }) {
                             ZoomView(item,1f,artOnly,use3D,{artOnly=it})
                         }
-                        Text(if(g==SECRET) "${cases[item.box].name} | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
-                        Text("${cases[item.box].name}  ·  № ${if(preview) item.finish+1 else item.serial}",color=muted)
+                        Text(if(g==SECRET) "${item.model} | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
+                        Text("${item.model}  ·  № ${if(preview) item.finish+1 else item.serial}",color=muted)
                         if(!preview) Row {
                             TextButton({mark(false)}) { Text(if(starred) "★ В избранном" else "☆ В избранное") }
                             TextButton({mark(true)}) { Text(if(locked) "Снять защиту" else "Защитить") }

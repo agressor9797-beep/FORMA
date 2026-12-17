@@ -171,7 +171,7 @@ private fun ColumnScope.Market(game:Game,day:Long,save:(Game)->Unit) {
                 Row(Modifier.fillMaxWidth().background(panel,round).padding(14.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(skin.skin,fontWeight=Bold)
-                        Text("${boxNames[skin.box]}  ·  ${if(deal.amount>0) "Продажа" else "Покупка"}  ·  "+
+                        Text("${skin.model}  ·  ${if(deal.amount>0) "Продажа" else "Покупка"}  ·  "+
                             java.text.SimpleDateFormat("dd.MM",Locale.ROOT).apply { timeZone=java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(deal.day*DAY)),fontSize=12.sp,color=muted)
                     }
                     Text((if(deal.amount>0) "+" else "")+credits(deal.amount),color=if(deal.amount>0) mint else coral)
@@ -194,7 +194,7 @@ private fun ColumnScope.Market(game:Game,day:Long,save:(Game)->Unit) {
                     .clickable {selected=item}.padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
                     Skin(item,Modifier.size(86.dp,62.dp))
                     Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
-                        Text(if(special) "★ Цена дня" else boxNames[item.box]+if(buy) "" else " · №${item.serial}",fontSize=12.sp,color=if(special) gold else muted)
+                        Text(if(special) "★ Цена дня" else item.model+if(buy) "" else " · №${item.serial}",fontSize=12.sp,color=if(special) gold else muted)
                         Text(item.skin,fontWeight=Bold,color=gradeColor(item.grade))
                     }
                     Text(credits(if(buy) item.ask(day) else item.bid(day)),fontSize=14.sp,color=mint)
@@ -206,7 +206,7 @@ private fun ColumnScope.Market(game:Game,day:Long,save:(Game)->Unit) {
         val price=if(buy) item.ask(day) else item.bid(day)
         val enabled=!buy || price<=game.balance
         AlertDialog(onDismissRequest={selected=null},containerColor=panel,
-            title={Text("${boxNames[item.box]}  ·  ${item.skin}")},text={
+            title={Text("${item.model}  ·  ${item.skin}")},text={
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Skin(item,Modifier.fillMaxWidth().height(116.dp))
                     Quote(item,day)

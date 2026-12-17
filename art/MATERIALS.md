@@ -65,3 +65,22 @@ python3 art/catalog.py app/src/main/res/drawable-nodpi
 ## Desert Eagle в версии 2.4
 
 Использована игровая модель [Desert Eagle автора SirDraco65 на OpenGameArt](https://opengameart.org/content/desert-eagle-0) по лицензии [CC0](https://creativecommons.org/publicdomain/zero/1.0/). В Blender подготовлены материалы и координаты текстур. Все 20 рисунков созданы для FORMA с помощью ImageGen. Изображения и карту износа можно повторно отрисовать из studiode.bin скриптом catalog.py с флагом --de. У «Пожирателя миров» отдельная фиолетовая анимация в карточке и шейдере.
+
+## Коллекция «Ножи» в версии 2.6
+
+Все пять игровых моделей созданы для FORMA в `edge.py`. Пятнадцать текстур металла и декоративных покрытий создаёт `edge_paint.py`. У бабочки клинок и две рукояти записаны отдельными частями для анимации. Сцена кейса EDGE использует тот же шрифт и студию Blender, что и другие кейсы. Новых сторонних моделей и текстур нет.
+
+Команды из корня проекта для пересборки ресурсов с Python 3, Shapely 2.1+, mapbox-earcut, NumPy, SciPy, Pillow, embreex, moderngl, Blender 4.3 и ImageMagick:
+
+```bash
+work=$(mktemp -d)
+res=app/src/main/res
+python3 art/edge.py "$work/mesh"
+python3 art/bake_studio.py "$work/mesh" "$res/raw"
+python3 art/edge_paint.py
+python3 art/catalog.py "$res/drawable-nodpi" --knives
+python3 art/catalog.py "$res/drawable-nodpi" --knives --masks
+blender -b -t 3 -P art/opening.py -- 5 "$work" {0..39}
+python3 art/pack_opening.py 5 "$work"
+convert "$work/casek.png" -trim +repage -quality 96 "$res/drawable-nodpi/casek.webp"
+```

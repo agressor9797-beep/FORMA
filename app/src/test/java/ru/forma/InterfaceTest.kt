@@ -320,7 +320,7 @@ class InterfaceTest {
 
     @Test fun allCaseMoviesMatchPlaybackClock() {
         val res=ui.activity.resources
-        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde)) {
+        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde,R.raw.unsealk)) {
             java.io.DataInputStream(res.openRawResource(id).buffered()).use { input ->
                 repeat(openingFrames) {
                     val size=input.readInt()
@@ -370,5 +370,20 @@ class InterfaceTest {
         ui.onNodeWithText("Защитить").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
         ui.onNodeWithText("Защищено").assertIsNotEnabled()
+    }
+
+    @Test fun knivesPreviewAndBatch() {
+        ui.onNodeWithText("Ножи").performClick()
+        ui.onNodeWithText("Кейс «Ножи»").performClick()
+        ui.onNodeWithText("Холодный прокат").performClick()
+        ui.onNodeWithText("Штык-нож  ·  № 1").assertExists()
+        ui.onNodeWithText("В 2D").performClick()
+        ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
+        ui.onNodeWithText("×5").performClick()
+        openAndSkip(ui.onNodeWithText("Открыть ×5",substring=true))
+        ui.onNodeWithText("250 кр.").assertExists()
+        ui.onAllNodesWithText("Осмотреть")[4].performScrollTo().performClick()
+        ui.onNodeWithText("Продать за",substring=true).performClick()
+        ui.onNodeWithText("Продано").assertExists()
     }
 }
