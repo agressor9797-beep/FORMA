@@ -386,4 +386,24 @@ class InterfaceTest {
         ui.onNodeWithText("Продать за",substring=true).performClick()
         ui.onNodeWithText("Продано").assertExists()
     }
+
+    @Test fun handPreferenceSurvivesReopeningAndDoesNotAffectSale() {
+        openAndSkip(ui.onNodeWithText("Открыть ×1",substring=true))
+        ui.onNodeWithText("Студия").assertIsSelected()
+        ui.onNodeWithText("В руках").performClick().assertIsSelected()
+        ui.onNodeWithText("+").performScrollTo().performClick()
+        ui.onNodeWithText("1,5×").assertExists()
+        ui.onNodeWithText("В 2D").performClick()
+        ui.onNodeWithText("В руках").assertDoesNotExist()
+        ui.onNodeWithText("В 3D").performClick()
+        ui.onNodeWithText("В руках").assertIsSelected()
+        ui.onNodeWithText("Оставить в инвентаре").performClick()
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithText("Инвентарь").performClick()
+        ui.onAllNodesWithText(" кр.",substring=true)[1].performClick()
+        ui.onNodeWithText("В руках").assertIsSelected()
+        ui.onNodeWithText("Студия").performClick().assertIsSelected()
+        ui.onNodeWithText("Продать за",substring=true).performClick()
+        ui.onNodeWithText("Здесь появятся ваши скины").assertExists()
+    }
 }

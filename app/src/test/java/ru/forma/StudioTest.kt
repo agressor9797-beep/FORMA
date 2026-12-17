@@ -77,4 +77,41 @@ class StudioTest {
         }
         assertFalse(data.hasRemaining())
     }
+
+    @Test fun everyModelHasItsOwnGlovesAndValidGeometry() {
+        val models=catalog.distinctBy { it.model }
+        assertEquals(10,models.map { it.gloveMesh }.distinct().size)
+        for(item in models) {
+            val data=ByteBuffer.wrap(res.openRawResource(item.gloveMesh).use { it.readBytes() })
+                .order(ByteOrder.LITTLE_ENDIAN)
+            var count=0
+            while(data.hasRemaining()) {
+                count++
+                val vertices=data.int
+                val indices=data.int
+                assertTrue(vertices in 1..65535 && indices>0 && indices%3==0)
+                repeat(vertices) {
+                    data.position(data.position()+16)
+                    assertTrue(data.short.toInt() in 5..10)
+                    data.short
+                }
+                repeat(indices) { assertTrue((data.short.toInt() and 65535)<vertices) }
+            }
+            assertEquals(if(item.box in listOf(0,2,3)) 2 else 1,count)
+        }
+    }
+
+    @Test fun heldInspectionReturnsToRestWithoutMovingTheButterflyHandles() {
+        val start=Pose(zoom=1.5f,x=20f,y=10f,phase=.42f,upper=110f,lower=-45f)
+        for(box in cases.indices) {
+            val rest=start.inHand(box,0f)
+            assertEquals(rest,start.inHand(box,1f))
+            assertEquals(rest,start.inHand(box,.4f,0f))
+            assertNotEquals(rest,start.inHand(box,.4f))
+            assertTrue(rest.held)
+            assertEquals(.42f,rest.phase,0f)
+            assertEquals(0f,rest.upper,0f)
+            assertEquals(0f,rest.lower,0f)
+        }
+    }
 }

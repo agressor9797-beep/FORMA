@@ -275,22 +275,39 @@ private val finishes = listOf(listOf(
 ))
 
 @Composable
-private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean, setArt: (Boolean)->Unit) {
-    var scale by remember(item,artOnly,use3D) { mutableFloatStateOf(1f) }
-    var offset by remember(item,artOnly,use3D) { mutableStateOf(Offset.Zero) }
-    val ready = remember(item,artOnly,use3D) { mutableStateOf(false) }
-    var yaw by remember(item,artOnly,use3D) { mutableFloatStateOf(5f) }
-    var pitch by remember(item,artOnly,use3D) { mutableFloatStateOf(-9f) }
-    val knife=item.box==KNIVES && use3D && !artOnly
-    var replay by remember(item,use3D,artOnly) { mutableIntStateOf(0) }
-    val flourish=remember(item,use3D,artOnly) { Animatable(1f) }
-    val active=knife && ready.value
-    if(active && replay>=0) key(replay) {
-        MotionEffect(item) {
-            flourish.snapTo(0f)
-            flourish.animateTo(1f,tween(if(item.knife==4) 1950 else 1680,easing=LinearEasing))
+private fun InspectionModes(hands:Boolean,select:(Boolean)->Unit) {
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        listOf("Студия","В руках").forEachIndexed { index,label ->
+            FilterChip(selected=hands==(index==1),onClick={select(index==1)},
+                label={ Text(label,fontWeight=Bold) },
+                colors=FilterChipDefaults.filterChipColors(labelColor=muted,
+                    selectedContainerColor=gold,selectedLabelColor=bg))
         }
     }
+}
+
+@Composable
+private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean, setArt: (Boolean)->Unit) {
+    val context=LocalContext.current
+    val prefs=remember(context) { context.getSharedPreferences("forma",0) }
+    var preferHands by remember { mutableStateOf(prefs.getBoolean("inHands",false)) }
+    val ready=remember(item,artOnly,use3D) { mutableStateOf(false) }
+    val hands=preferHands && use3D && !artOnly
+    var scale by remember(item,artOnly,use3D,hands) { mutableFloatStateOf(1f) }
+    var offset by remember(item,artOnly,use3D,hands) { mutableStateOf(Offset.Zero) }
+    var yaw by remember(item,artOnly,use3D,hands) { mutableFloatStateOf(5f) }
+    var pitch by remember(item,artOnly,use3D,hands) { mutableFloatStateOf(-9f) }
+    var replay by remember(item,use3D,artOnly,hands) { mutableIntStateOf(0) }
+    val flourish=remember(item,use3D,artOnly,hands) { Animatable(1f) }
+    val active=(hands || item.box==KNIVES) && use3D && !artOnly && ready.value
+    if(active && replay>=0) key(replay,hands) {
+        MotionEffect(item) {
+            flourish.snapTo(0f)
+            val duration=if(hands) 2450 else if(item.knife==4) 1950 else 1680
+            flourish.animateTo(1f,tween(duration,easing=LinearEasing))
+        }
+    }
+    val gestureBlend by animateFloatAsState(if(replay<0) 0f else 1f,tween(220),label="hand blend")
     val motion = spring<Float>(dampingRatio=.92f,stiffness=260f)
     val turn by animateFloatAsState(yaw,motion,label="turn")
     val tilt by animateFloatAsState(pitch,motion,label="tilt")
@@ -303,13 +320,22 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
         offset=Offset.Zero
     }
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+        if(use3D && !artOnly) {
+            InspectionModes(hands) { selected ->
+                if(preferHands!=selected) {
+                    reset()
+                    preferHands=selected
+                    prefs.edit().putBoolean("inHands",selected).apply()
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth().heightIn(min=150.dp,max=380.dp).aspectRatio(1.3f)
-            .clipToBounds().pointerInput(item,artOnly,use3D) {
+            .clipToBounds().pointerInput(item,artOnly,use3D,hands) {
                 detectTapGestures(onDoubleTap={ if(scale==1f) level(2.5f) else reset() })
-            }.pointerInput(item,artOnly,use3D) {
+            }.pointerInput(item,artOnly,use3D,hands) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed=false)
-                    if(knife) replay=-1
+                    replay=-1
                     do {
                         val event=awaitPointerEvent()
                         val pan=event.calculatePan()
@@ -326,8 +352,13 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                                 scale=next
                             }
                         } else {
-                            yaw+=pan.x*240f/size.width
-                            pitch=(pitch+pan.y*150f/size.height).coerceIn(-88f,88f)
+                            if(hands) {
+                                yaw=(yaw+pan.x*65f/size.width).coerceIn(-11f,26f)
+                                pitch=(pitch+pan.y*55f/size.height).coerceIn(-22f,11f)
+                            } else {
+                                yaw+=pan.x*240f/size.width
+                                pitch=(pitch+pan.y*150f/size.height).coerceIn(-88f,88f)
+                            }
                         }
                         if(pan!=Offset.Zero || multi) event.changes.forEach { if(it.pressed) it.consume() }
                     } while(event.changes.any { it.pressed })
@@ -354,7 +385,12 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                         modifier=Modifier.matchParentSize(),
                         update={
                             val pose=Pose(turn,tilt,zoomed*reveal,shift.x,shift.y,phase?.value ?: 0f)
-                            it.move(if(active && replay>=0) pose.flourish(item.knife,flourish.value) else pose)
+                            val t=if(active && replay>=0) flourish.value else 1f
+                            it.move(when {
+                                hands -> pose.inHand(item.box,flourish.value,gestureBlend)
+                                active -> pose.flourish(item.knife,t)
+                                else -> pose
+                            })
                         }
                     )
                 }
@@ -373,7 +409,11 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                 replay=next
             },enabled=!flourish.isRunning) { Text("Повторить анимацию") }
         }
-        Text(if(ready.value) "Вращайте пальцем · Увеличивайте двумя" else "Двойное касание или два пальца",
+        Text(when {
+            ready.value -> "Вращайте пальцем · Увеличивайте двумя"
+            hands -> "Если 3D недоступен, останется вид в 2D"
+            else -> "Двойное касание или два пальца"
+        },
             fontSize=12.sp,color=muted)
     }
 }

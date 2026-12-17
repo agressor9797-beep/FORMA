@@ -13,6 +13,14 @@ varying mediump vec3 local;
 void main(){
     local=position/16000.0;
     vec3 p=(rotation*vec4(local,1.0)).xyz;
+    if(surface.z==10.0) {
+        // Leave the wrist in object space. Ease the sleeve out of the viewport
+        // towards the player's elbow even at the ends of the inspection arc.
+        float sleeve=smoothstep(.04,1.,surface.x/24576.);
+        p.z=mix(p.z,local.z,sleeve);
+        p.y-=sleeve*.46;
+        p.x=mix(p.x,local.x,sleeve*.73);
+    }
     viewPos=p;
     lighting=baked;
     float w=1.0-p.z*0.17;

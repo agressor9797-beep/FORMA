@@ -21,6 +21,35 @@ float panel(vec2 p,vec2 extent,float blur) {
 void main(){
     vec3 n=normalize(N);
     if(n.z<0.0) n=-n;
+    if(uv.z>4.5) {
+        // Glove materials use a separate UV scale and never inherit weapon wear.
+        vec2 fabric=uv.xy*2.;
+        vec3 cloth=vec3(.142,.162,.193);
+        float sheen=.095;
+        if(uv.z>9.5) {
+            // Reinforced cuff and twin stitched seams on the sleeve.
+            float band=smoothstep(.22,.27,fabric.x)*(1.-smoothstep(1.02,1.08,fabric.x));
+            float seam=abs(fract(fabric.y*.41)-.5);
+            float thread=smoothstep(.3,.48,fract(fabric.x*7.));
+            cloth=mix(vec3(.168,.206,.211),vec3(.082,.106,.125),band);
+            cloth*=.83+.17*smoothstep(.01,.048,seam);
+            cloth+=vec3(.10,.112,.12)*thread*(1.-smoothstep(.007,.021,abs(seam-.043)));
+        }
+        else if(uv.z>8.5) cloth=vec3(.96,.54,.15);
+        else if(uv.z>7.5) cloth=vec3(.42,.43,.43);
+        else if(uv.z>6.5) { cloth=vec3(.215,.237,.255); sheen=.22; }
+        else if(uv.z>5.5) cloth=vec3(.075,.085,.094);
+        float grain=texture2D(wearMap,fract(fabric*.18)).r;
+        float weave=sin(fabric.x*48.)*sin(fabric.y*48.);
+        float ao=.21+.79*lighting.x;
+        vec3 key=normalize(vec3(-.44,.78,.62));
+        vec3 eye=normalize(vec3(-viewPos.xy*.32,1.));
+        float highlight=pow(max(0.,dot(n,normalize(key+eye))),18.);
+        float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
+        vec3 diffuse=cloth*(.91+.28*grain+.07*weave)*(.46+.75*max(0.,dot(key,n))+.24*max(0.,n.x));
+        gl_FragColor=vec4((diffuse+sheen*highlight+rim*vec3(.1,.14,.18))*ao,1.);
+        return;
+    }
     vec3 color=vec3(.19,.21,.24);
     vec3 spec=vec3(.52,.61,.74);
     float gloss=.46;

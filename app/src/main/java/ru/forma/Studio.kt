@@ -19,7 +19,36 @@ import kotlin.math.PI
 
 internal data class Pose(val yaw: Float=5f, val pitch: Float=-9f, val zoom: Float=1f,
                          val x: Float=0f, val y: Float=0f, val phase: Float=0f,
-                         val roll:Float=0f,val upper:Float=0f,val lower:Float=0f)
+                         val roll:Float=0f,val upper:Float=0f,val lower:Float=0f,
+                         val held:Boolean=false,val frameX:Float=0f,val frameY:Float=0f)
+
+private val gloves=intArrayOf(R.raw.glove,R.raw.glove22,R.raw.gloveawp,R.raw.glovem4,R.raw.glovede)
+private val knifeGloves=intArrayOf(R.raw.glovek0,R.raw.glovek1,R.raw.glovek2,R.raw.glovek3,R.raw.glovek4)
+internal val Item.gloveMesh get()=if(box==KNIVES) knifeGloves[knife] else gloves[box]
+
+// The studio allows unlimited turns. In hand, the camera follows a short wrist arc.
+// Bake the hands in the same model coordinates and transform all parts together.
+internal fun Pose.inHand(box:Int,t:Float,blend:Float=1f):Pose {
+    val knife=box==KNIVES
+    val pistol=box==1 || box==4
+    val u=t.coerceIn(0f,1f)
+    val ease=u*u*(3-2*u)
+    val arc=sin(PI*ease).toFloat().coerceAtLeast(0f)*blend
+    val sweep=sin(2*PI*ease).toFloat()*blend
+    val baseYaw=if(knife) -15f else if(pistol) -24f else -32f
+    val basePitch=if(knife) -9f else if(pistol) -5f else -7f
+    val y=baseYaw+(yaw-5f+15*sweep).coerceIn(-16f,21f)
+    val p=basePitch+(pitch+9f+16*arc).coerceIn(-13f,20f)
+    val z=when {
+        knife -> .87f
+        pistol -> .85f
+        else -> 1.08f-((y+32f)/21f).coerceIn(0f,1f)*.1f
+    }
+    return copy(yaw=y,pitch=p,roll=(if(knife) -29f else if(pistol) -12f else -13f)+arc*8,
+        zoom=zoom*z,held=true,upper=0f,lower=0f,
+        frameX=if(knife) -.02f else if(pistol) -.088f else -.048f,
+        frameY=if(knife) .085f else if(pistol) 0f else -.035f)
+}
 
 internal val knifeMeshes=intArrayOf(R.raw.studiok0,R.raw.studiok1,R.raw.studiok2,R.raw.studiok3,R.raw.studiok4)
 
@@ -191,22 +220,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glClearColor(0f,0f,0f,0f)
         // Each chunk uses 16-bit indices and nine signed shorts plus two lighting bytes per vertex.
         val model=if(item.box==KNIVES) knifeMeshes[item.knife] else listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4,R.raw.studiode)[item.box]
-        val bytes=res.openRawResource(model).use { it.readBytes() }
-        val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
-        data.put(bytes).rewind()
-        fun upload(target: Int,size: Int): Int {
-            val ids=IntArray(1)
-            glGenBuffers(1,ids,0)
-            glBindBuffer(target,ids[0])
-            glBufferData(target,size,data,GL_STATIC_DRAW)
-            data.position(data.position()+size)
-            return ids[0]
-        }
-        while(data.hasRemaining()) {
-            val vertices=data.int
-            val count=data.int
-            parts+=Part(upload(GL_ARRAY_BUFFER,vertices*20),upload(GL_ELEMENT_ARRAY_BUFFER,count*2),count)
-        }
+        uploadMesh(model,parts)
         // ES 2 only guarantees mipmaps for power-of-two images.
         val mipmaps=sample<4 && glGetString(GL_EXTENSIONS).split(' ').contains("GL_OES_texture_npot")
         val textures=IntArray(2)
@@ -255,11 +269,32 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         check(glGetError()==GL_NO_ERROR)
     }
 
+    private val hands=mutableListOf<Part>()
+    private fun uploadMesh(model:Int,target:MutableList<Part>) {
+        val bytes=res.openRawResource(model).use { it.readBytes() }
+        val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
+        data.put(bytes).rewind()
+        fun upload(target: Int,size: Int): Int {
+            val ids=IntArray(1)
+            glGenBuffers(1,ids,0)
+            glBindBuffer(target,ids[0])
+            glBufferData(target,size,data,GL_STATIC_DRAW)
+            data.position(data.position()+size)
+            return ids[0]
+        }
+        while(data.hasRemaining()) {
+            val vertices=data.int
+            val count=data.int
+            target+=Part(upload(GL_ARRAY_BUFFER,vertices*20),upload(GL_ELEMENT_ARRAY_BUFFER,count*2),count)
+        }
+    }
+
     private val articulated=FloatArray(16)
 
     fun draw(w: Int,h: Int,p: Pose) {
         if(failed || w<=0 || h<=0) return
         if(program==0) prepare()
+        if(p.held && hands.isEmpty()) uploadMesh(item.gloveMesh,hands)
         glViewport(0,0,w,h)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         Matrix.setRotateM(matrix,0,p.roll,0f,0f,1f)
@@ -267,26 +302,33 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         Matrix.rotateM(matrix,0,p.yaw,0f,1f,0f)
         glUniform1f(uniform("eclipse"),if(item.grade==SECRET) p.phase else -1f)
         glUniformMatrix4fv(uniform("rotation"),1,false,matrix,0)
-        glUniform4f(uniform("framing"),p.zoom,p.zoom*w/h,p.x*2/w,-p.y*2/h)
+        val framing=if(p.held) minOf(1f,1.3f*h/w) else 1f
+        glUniform4f(uniform("framing"),p.zoom*framing,p.zoom*framing*w/h,
+            p.x*2/w+p.frameX*framing,-p.y*2/h+p.frameY)
         parts.forEachIndexed { index,part ->
-            if(item.knife==4 && index>0) {
+            if(!p.held && item.knife==4 && index>0) {
                 val pivot=if(index==1) .06435f else -.06435f
                 Matrix.translateM(articulated,0,matrix,0,.024f,pivot,0f)
                 Matrix.rotateM(articulated,0,if(index==1) p.upper else p.lower,0f,0f,1f)
                 Matrix.translateM(articulated,0,-.024f,-pivot,0f)
                 glUniformMatrix4fv(uniform("rotation"),1,false,articulated,0)
             }
-            glBindBuffer(GL_ARRAY_BUFFER,part.vertices)
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,part.indices)
-            for(i in 0..2) {
-                glEnableVertexAttribArray(i)
-                glVertexAttribPointer(i,3,GL_SHORT,false,20,i*6)
-            }
-            glEnableVertexAttribArray(3)
-            glVertexAttribPointer(3,2,GL_UNSIGNED_BYTE,true,20,18)
-            glDrawElements(GL_TRIANGLES,part.count,GL_UNSIGNED_SHORT,0)
+            drawPart(part)
         }
+        if(p.held) hands.forEach { drawPart(it) }
         check(glGetError()==GL_NO_ERROR && eglSwapBuffers(display,window))
+    }
+
+    private fun drawPart(part:Part) {
+        glBindBuffer(GL_ARRAY_BUFFER,part.vertices)
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,part.indices)
+        for(i in 0..2) {
+            glEnableVertexAttribArray(i)
+            glVertexAttribPointer(i,3,GL_SHORT,false,20,i*6)
+        }
+        glEnableVertexAttribArray(3)
+        glVertexAttribPointer(3,2,GL_UNSIGNED_BYTE,true,20,18)
+        glDrawElements(GL_TRIANGLES,part.count,GL_UNSIGNED_SHORT,0)
     }
 
     fun close() {
