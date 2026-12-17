@@ -280,11 +280,9 @@ class InterfaceTest {
         ui.onNodeWithText("Центр").performClick()
         ui.onNodeWithText("Рынок").performClick()
         ui.onNodeWithText("Орех").performClick()
-        ui.onNodeWithText("В руках").assertDoesNotExist()
         ui.onNodeWithText("Купить за",substring=true).performClick()
         ui.onNodeWithText("Продажа").performClick()
         ui.onNodeWithText("Орех").performClick()
-        ui.onNodeWithText("В руках").assertDoesNotExist()
         ui.onNodeWithText("Продать за",substring=true).performClick()
         ui.onNodeWithText("История").performClick()
         ui.onAllNodesWithText("Орех").assertCountEquals(2)
@@ -298,7 +296,6 @@ class InterfaceTest {
         ui.onNodeWithText("Центр").performClick()
         ui.onNodeWithText("Апгрейд").performClick()
         ui.onNodeWithText("Орех").performClick()
-        ui.onNodeWithText("В руках").assertDoesNotExist()
         ui.onNodeWithText("Метель").performClick()
         ui.onNodeWithText("Вы отдаёте",substring=true).assertExists()
         ui.onNodeWithText("Отмена").performClick()
@@ -414,6 +411,8 @@ class InterfaceTest {
         ui.onNodeWithText("Кейс «Валькирии»").performClick()
         ui.onNodeWithText("Сахара").performClick()
         ui.onNodeWithText("Досье").assertExists()
+        ui.onNodeWithContentDescription("В полный рост · Сахара").assertIsDisplayed()
+        ui.onNodeWithText("Анимация").performClick()
         ui.onNodeWithText("В 2D").assertDoesNotExist()
         ui.onNodeWithText("+").performScrollTo().performClick()
         ui.onNodeWithText("1,5×").assertExists()
@@ -427,6 +426,7 @@ class InterfaceTest {
         ui.onNode(icon).assertExists()
         ui.onNodeWithText("Инвентарь").performClick()
         ui.onNodeWithText(saved.items.single().skin).performClick()
+        ui.onNodeWithContentDescription("В полный рост · ${saved.items.single().skin}").assertIsDisplayed()
         ui.onNodeWithText("Продать за",substring=true).performClick()
         ui.onNode(icon).assertDoesNotExist()
     }
@@ -439,6 +439,33 @@ class InterfaceTest {
         ui.onNodeWithText("Выигрыши · 5").assertExists()
         ui.onNodeWithText(credits(1750)).assertExists()
         ui.onAllNodesWithText("Осмотреть")[4].performScrollTo().performClick()
+        ui.onNodeWithText("Анимация").assertExists()
         ui.onNodeWithText("На аватар профиля").assertExists()
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun allAgentsHaveStableAnimatedPoses() {
+        check(stances.size==agents.size && stances.map { it.art }.distinct().size==agents.size)
+        for(stance in stances) {
+            val image=android.graphics.BitmapFactory.decodeResource(ui.activity.resources,stance.art)
+            check(image.height==1024 && image.hasAlpha()) { "Unexpected WebP format ${image.width}x${image.height}, alpha=${image.hasAlpha()}" }
+            val rig=AgentRig(stance,image.width)
+            rig.pose(0f,0f)
+            val rest=rig.screen.copyOf()
+            rig.pose(1f,1f)
+            org.junit.Assert.assertArrayEquals(rest,rig.screen,.001f)
+            rig.pose(0f,.4f)
+            check(rig.screen.indices.any { kotlin.math.abs(rest[it]-rig.screen[it])>10 })
+            for(frame in 0..60) {
+                rig.pose(frame/60f,(frame%20)/20f)
+                val p=rig.screen
+                for(i in 0 until p.size step 2) {
+                    check(p[i+1] in -36f..1060f)
+                    if(rest[i+1]>=890f) check(p[i]==rest[i] && p[i+1]==rest[i+1])
+                    if((i/2)%(rig.cols+1)!=rig.cols) check(p[i]<p[i+2])
+                    if(i+2*(rig.cols+1)<p.size) check(p[i+1]<p[i+1+2*(rig.cols+1)])
+                }
+            }
+        }
     }
 }

@@ -22,7 +22,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
@@ -318,6 +320,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
     val ready = remember(item,artOnly,use3D) { mutableStateOf(false) }
     var yaw by remember(item,artOnly,use3D) { mutableFloatStateOf(5f) }
     var pitch by remember(item,artOnly,use3D) { mutableFloatStateOf(-9f) }
+    var take by remember(item) { mutableIntStateOf(0) }
     val knife=item.box==KNIVES && use3D && !artOnly
     var replay by remember(item,use3D,artOnly) { mutableIntStateOf(0) }
     val flourish=remember(item,use3D,artOnly) { Animatable(1f) }
@@ -334,13 +337,17 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
     val zoomed by animateFloatAsState(scale,motion,label="zoom")
     val shift by animateOffsetAsState(offset,spring(dampingRatio=.92f,stiffness=260f),label="pan")
     fun reset() { replay=-1; scale=1f; offset=Offset.Zero; yaw=5f; pitch=-9f }
+    val height=if(item.isAgent) (LocalConfiguration.current.screenHeightDp*.50f).coerceIn(270f,540f).dp else 0.dp
+    var pixels by remember { mutableIntStateOf(0) }
     fun level(value: Float) {
         replay=-1
         scale=value.coerceIn(1f,4f)
-        offset=Offset.Zero
+        offset=if(item.isAgent) Offset(0f,pixels*.415f*(scale-1f)) else Offset.Zero
     }
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().heightIn(min=150.dp,max=380.dp).aspectRatio(if(item.isAgent) 1f else 1.3f)
+        val stage=if(item.isAgent) Modifier.height(height).onSizeChanged { pixels=it.height }
+            else Modifier.heightIn(min=150.dp,max=380.dp).aspectRatio(1.3f)
+        Box(Modifier.fillMaxWidth().then(stage)
             .clipToBounds().pointerInput(item,artOnly,use3D) {
                 detectTapGestures(onDoubleTap={ if(scale==1f) level(2.5f) else reset() })
             }.pointerInput(item,artOnly,use3D) {
@@ -366,7 +373,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                             yaw+=pan.x*240f/size.width
                             pitch=(pitch+pan.y*150f/size.height).coerceIn(-88f,88f)
                         }
-                        if(pan!=Offset.Zero || multi) event.changes.forEach { if(it.pressed) it.consume() }
+                        if(multi || (pan!=Offset.Zero && (!item.isAgent || scale>1f))) event.changes.forEach { if(it.pressed) it.consume() }
                     } while(event.changes.any { it.pressed })
                 }
             },contentAlignment=Alignment.Center) {
@@ -376,7 +383,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                 scaleX=zoomed*reveal
                 scaleY=zoomed*reveal
             }
-            if(item.isAgent) Skin(item,view.fillMaxHeight(),full=true)
+            if(item.isAgent) Operative(item,view.fillMaxHeight(),take)
             else if(artOnly) Image(painterResource(finishes[item.box][item.finish]),"Рисунок скина",
                 view.fillMaxHeight(),contentScale=ContentScale.Fit)
             else key(item) {
@@ -402,7 +409,8 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
             TextButton({level(scale-.5f)},enabled=scale>1f) { Text("−",fontSize=22.sp) }
             TextButton({ reset() }) { Text(String.format(Locale("ru"),"%.1f×",scale)) }
             TextButton({level(scale+.5f)},enabled=scale<4f) { Text("+",fontSize=22.sp) }
-            if(!item.isAgent) OutlinedButton({setArt(!artOnly)}) { Text(if(artOnly) "Скин" else "Рисунок") }
+            if(item.isAgent) OutlinedButton({ take++ },contentPadding=PaddingValues(horizontal=10.dp)) { Text("Анимация") }
+            else OutlinedButton({setArt(!artOnly)}) { Text(if(artOnly) "Скин" else "Рисунок") }
         }
         if(active) {
             TextButton({
