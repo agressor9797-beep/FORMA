@@ -387,7 +387,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                             val pose=Pose(turn,tilt,zoomed*reveal,shift.x,shift.y,phase?.value ?: 0f)
                             val t=if(active && replay>=0) flourish.value else 1f
                             it.move(when {
-                                hands -> pose.inHand(item.box,flourish.value,gestureBlend)
+                                hands -> pose.inHand(item.box,flourish.value,gestureBlend,item.knife)
                                 active -> pose.flourish(item.knife,t)
                                 else -> pose
                             })

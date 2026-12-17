@@ -1,5 +1,10 @@
 precision mediump float;
 varying vec3 N;
+varying vec3 T;
+uniform sampler2D contactMap;
+uniform float held;
+uniform sampler2D gloveColor;
+uniform sampler2D gloveNormal;
 varying vec3 uv;
 varying vec3 local;
 varying vec3 viewPos;
@@ -22,32 +27,26 @@ void main(){
     vec3 n=normalize(N);
     if(n.z<0.0) n=-n;
     if(uv.z>4.5) {
-        // Glove materials use a separate UV scale and never inherit weapon wear.
-        vec2 fabric=uv.xy*2.;
-        vec3 cloth=vec3(.142,.162,.193);
-        float sheen=.095;
-        if(uv.z>9.5) {
-            // Reinforced cuff and twin stitched seams on the sleeve.
-            float band=smoothstep(.22,.27,fabric.x)*(1.-smoothstep(1.02,1.08,fabric.x));
-            float seam=abs(fract(fabric.y*.41)-.5);
-            float thread=smoothstep(.3,.48,fract(fabric.x*7.));
-            cloth=mix(vec3(.168,.206,.211),vec3(.082,.106,.125),band);
-            cloth*=.83+.17*smoothstep(.01,.048,seam);
-            cloth+=vec3(.10,.112,.12)*thread*(1.-smoothstep(.007,.021,abs(seam-.043)));
-        }
-        else if(uv.z>8.5) cloth=vec3(.96,.54,.15);
-        else if(uv.z>7.5) cloth=vec3(.42,.43,.43);
-        else if(uv.z>6.5) { cloth=vec3(.215,.237,.255); sheen=.22; }
-        else if(uv.z>5.5) cloth=vec3(.075,.085,.094);
-        float grain=texture2D(wearMap,fract(fabric*.18)).r;
-        float weave=sin(fabric.x*48.)*sin(fabric.y*48.);
-        float ao=.21+.79*lighting.x;
+        vec3 albedo=texture2D(gloveColor,uv.xy).rgb;
+        vec3 detail=texture2D(gloveNormal,uv.xy).rgb;
+        vec3 tangent=normalize(T);
+        vec3 bitangent=cross(tangent,normalize(N));
+        vec2 perturbation=(detail.rg-.5)*1.6;
+        n=normalize(n+tangent*perturbation.x+bitangent*perturbation.y);
+        float gloss=detail.b;
+        float ao=.16+.84*lighting.x;
         vec3 key=normalize(vec3(-.44,.78,.62));
-        vec3 eye=normalize(vec3(-viewPos.xy*.32,1.));
-        float highlight=pow(max(0.,dot(n,normalize(key+eye))),18.);
-        float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
-        vec3 diffuse=cloth*(.91+.28*grain+.07*weave)*(.46+.75*max(0.,dot(key,n))+.24*max(0.,n.x));
-        gl_FragColor=vec4((diffuse+sheen*highlight+rim*vec3(.1,.14,.18))*ao,1.);
+        vec3 viewDir=normalize(vec3(-viewPos.xy*.32,1.));
+        vec3 halfVec=normalize(key+viewDir);
+        float spec=pow(max(0.,dot(n,halfVec)),11.+45.*gloss);
+        float rim=pow(1.-clamp(dot(n,viewDir),0.,1.),3.);
+        vec3 light=vec3(.48,.52,.62)+vec3(1.,.945,.84)*max(0.,dot(key,n));
+        light+=vec3(.38,.43,.51)*max(0.,dot(n,vec3(.81,-.29,.50)));
+        float back=max(0.,dot(n,vec3(.78,.47,-.40)));
+        vec3 lit=albedo*light+vec3(1.,.94,.83)*spec*(.037+.23*gloss);
+        lit+=vec3(.61,.74,.96)*(.15*rim+.21*back*back);
+        if(uv.z>9.5) lit*=.78;
+        gl_FragColor=vec4(lit*ao,1.);
         return;
     }
     vec3 color=vec3(.19,.21,.24);
@@ -131,6 +130,11 @@ void main(){
             lit=mix(lit,fire,veins*(.3+.6*flow)) + veins*fire*(.18+.48*pulse+.44*flow);
             lit+=vec3(.21,.084,.012)*pulse*smoothstep(.12,1.,stone.r);
         }
+    }
+    if(held>.5) {
+        vec3 contact=texture2D(contactMap,local.xy*vec2(.5,.8)+.5).rgb;
+        float shade=mix(contact.g,local.z<0. ? contact.r : contact.b,min(1.,abs(local.z)/.088));
+        lit*=1.-.78*shade;
     }
     gl_FragColor=vec4(lit,1.);
 }

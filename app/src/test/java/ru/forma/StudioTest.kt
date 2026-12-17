@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35])
@@ -76,6 +77,30 @@ class StudioTest {
             data.position(data.position()+bytes)
         }
         assertFalse(data.hasRemaining())
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun gloveTexturesAndContactMapsMatchTheirModels() {
+        fun size(id:Int):Pair<Int,Int> {
+            val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            BitmapFactory.decodeResource(res,id,options)
+            return options.outWidth to options.outHeight
+        }
+        assertEquals(2048 to 2048,size(R.drawable.gauntlet))
+        assertEquals(2048 to 2048,size(R.drawable.gauntlet_norm))
+        val models=catalog.groupBy { it.model }
+        val masks=models.values.map { skins -> skins.map { it.contactMap }.distinct().single() }
+        assertEquals(10,masks.distinct().size)
+        masks.forEach { assertEquals(256 to 160,size(it)) }
+    }
+
+    @Test fun curvedKnivesUseAShallowerAngleAndAllGripsReturnToRest() {
+        val pose=Pose()
+        for(item in catalog.distinctBy { it.model }) {
+            val rest=pose.inHand(item.box,0f,kind=item.knife)
+            assertEquals(rest,pose.inHand(item.box,1f,kind=item.knife))
+            if(item.box==KNIVES) assertEquals(if(item.knife in 2..3) -10f else -20f,rest.roll,0f)
+        }
     }
 
     @Test fun everyModelHasItsOwnGlovesAndValidGeometry() {

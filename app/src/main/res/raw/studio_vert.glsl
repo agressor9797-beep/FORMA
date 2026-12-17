@@ -8,6 +8,7 @@ uniform mat4 rotation;
 uniform vec4 framing;
 uniform vec3 material;
 varying mediump vec3 N;
+varying mediump vec3 T;
 varying mediump vec3 uv;
 varying mediump vec3 local;
 void main(){
@@ -16,10 +17,10 @@ void main(){
     if(surface.z==10.0) {
         // Leave the wrist in object space. Ease the sleeve out of the viewport
         // towards the player's elbow even at the ends of the inspection arc.
-        float sleeve=smoothstep(.04,1.,surface.x/24576.);
+        float sleeve=smoothstep(.02,.99,surface.x/2048.-1.);
         p.z=mix(p.z,local.z,sleeve);
-        p.y-=sleeve*.46;
-        p.x=mix(p.x,local.x,sleeve*.73);
+        p.y-=sleeve*.59;
+        p.x=mix(p.x,local.x,sleeve*.86);
     }
     viewPos=p;
     lighting=baked;
@@ -27,6 +28,14 @@ void main(){
     gl_Position=vec4(p.xy*framing.xy+framing.zw*w,-p.z*0.64,w);
     N=mat3(rotation)*(normal/16000.0);
     float m=surface.z;
+    T=vec3(0.);
+    if(m>4.5) {
+        vec3 n=normalize(normal);
+        vec3 ref=abs(n.z)>.94 ? vec3(0.,1.,0.) : vec3(0.,0.,1.);
+        vec3 a=normalize(cross(ref,n));
+        float angle=(baked.y-.5)*6.2831853;
+        T=mat3(rotation)*(cos(angle)*a+sin(angle)*cross(n,a));
+    }
     if(m==2.0) m=material.x;
     if(m==3.0) m=material.y;
     if(m==4.0) m=material.z;

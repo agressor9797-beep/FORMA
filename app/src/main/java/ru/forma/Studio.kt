@@ -26,28 +26,48 @@ private val gloves=intArrayOf(R.raw.glove,R.raw.glove22,R.raw.gloveawp,R.raw.glo
 private val knifeGloves=intArrayOf(R.raw.glovek0,R.raw.glovek1,R.raw.glovek2,R.raw.glovek3,R.raw.glovek4)
 internal val Item.gloveMesh get()=if(box==KNIVES) knifeGloves[knife] else gloves[box]
 
+private val contacts=intArrayOf(R.drawable.contact,R.drawable.contact22,R.drawable.contactawp,R.drawable.contactm4,R.drawable.contactde)
+private val knifeContacts=intArrayOf(R.drawable.contactk0,R.drawable.contactk1,R.drawable.contactk2,R.drawable.contactk3,R.drawable.contactk4)
+internal val Item.contactMap get()=if(box==KNIVES) knifeContacts[knife] else contacts[box]
+
 // The studio allows unlimited turns. In hand, the camera follows a short wrist arc.
 // Bake the hands in the same model coordinates and transform all parts together.
-internal fun Pose.inHand(box:Int,t:Float,blend:Float=1f):Pose {
+internal fun Pose.inHand(box:Int,t:Float,blend:Float=1f,kind:Int=-1):Pose {
     val knife=box==KNIVES
     val pistol=box==1 || box==4
     val u=t.coerceIn(0f,1f)
     val ease=u*u*(3-2*u)
     val arc=sin(PI*ease).toFloat().coerceAtLeast(0f)*blend
     val sweep=sin(2*PI*ease).toFloat()*blend
-    val baseYaw=if(knife) -15f else if(pistol) -24f else -32f
-    val basePitch=if(knife) -9f else if(pistol) -5f else -7f
+    val baseYaw=if(knife) -22f else if(pistol) -28f else -41f
+    val basePitch=if(knife) -5f else if(pistol) 2f else 4f
     val y=baseYaw+(yaw-5f+15*sweep).coerceIn(-16f,21f)
     val p=basePitch+(pitch+9f+16*arc).coerceIn(-13f,20f)
+    // Ease the pull-back as the stock swings into profile. Keep the muzzle
+    // and butt in frame as a pair, including at the manual pitch limits.
+    val turn=((y-baseYaw)/21f).coerceIn(0f,1f)
+    val lift=((p-basePitch)/20f).coerceIn(0f,1f)
     val z=when {
-        knife -> .87f
+        knife -> .92f
         pistol -> .85f
-        else -> 1.08f-((y+32f)/21f).coerceIn(0f,1f)*.1f
+        else -> 1.205f-turn*turn*(2-turn)*.20f
     }
-    return copy(yaw=y,pitch=p,roll=(if(knife) -29f else if(pistol) -12f else -13f)+arc*8,
+    val baseRoll=when {
+        knife && kind in 2..3 -> -10f
+        knife -> -20f
+        pistol -> -15f
+        else -> -18f
+    }
+    return copy(yaw=y,pitch=p,roll=baseRoll+arc*8,
         zoom=zoom*z,held=true,upper=0f,lower=0f,
-        frameX=if(knife) -.02f else if(pistol) -.088f else -.048f,
-        frameY=if(knife) .085f else if(pistol) 0f else -.035f)
+        frameX=if(knife) -.02f else if(pistol) -.088f else -.103f,
+        frameY=when {
+            knife -> .16f
+            pistol -> .046f*lift
+            box==2 -> -.03f+.169f*lift
+            box==0 -> -.112f+.091f*lift
+            else -> -.112f+.143f*lift
+        })
 }
 
 internal val knifeMeshes=intArrayOf(R.raw.studiok0,R.raw.studiok1,R.raw.studiok2,R.raw.studiok3,R.raw.studiok4)
@@ -223,23 +243,8 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         uploadMesh(model,parts)
         // ES 2 only guarantees mipmaps for power-of-two images.
         val mipmaps=sample<4 && glGetString(GL_EXTENSIONS).split(' ').contains("GL_OES_texture_npot")
-        val textures=IntArray(2)
-        glGenTextures(2,textures,0)
-        listOf(paint,R.drawable.scuffs).forEachIndexed { index,id ->
-            val bitmap=BitmapFactory.decodeResource(res,id,BitmapFactory.Options().apply { inSampleSize=sample })
-            glActiveTexture(GL_TEXTURE0+index)
-            glBindTexture(GL_TEXTURE_2D,textures[index])
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR)
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
-            GLUtils.texImage2D(GL_TEXTURE_2D,0,bitmap,0)
-            if(mipmaps) {
-                glGenerateMipmap(GL_TEXTURE_2D)
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
-            }
-            bitmap.recycle()
-        }
+        texture(0,paint,sample,mipmaps)
+        texture(1,R.drawable.scuffs,sample,mipmaps)
         glUniform1i(uniform("paint"),0)
         glUniform1i(uniform("wearMap"),1)
         glUniform1f(uniform("voidEye"),if(item.box==4 && item.grade==SECRET) 1f else 0f)
@@ -269,6 +274,24 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         check(glGetError()==GL_NO_ERROR)
     }
 
+    private fun texture(unit:Int,id:Int,downsample:Int,mipmaps:Boolean) {
+        val texture=IntArray(1)
+        glGenTextures(1,texture,0)
+        val bitmap=BitmapFactory.decodeResource(res,id,BitmapFactory.Options().apply { inSampleSize=downsample })
+        glActiveTexture(GL_TEXTURE0+unit)
+        glBindTexture(GL_TEXTURE_2D,texture[0])
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GL_TEXTURE_2D,0,bitmap,0)
+        if(mipmaps) {
+            glGenerateMipmap(GL_TEXTURE_2D)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
+        }
+        bitmap.recycle()
+    }
+
     private val hands=mutableListOf<Part>()
     private fun uploadMesh(model:Int,target:MutableList<Part>) {
         val bytes=res.openRawResource(model).use { it.readBytes() }
@@ -294,7 +317,17 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
     fun draw(w: Int,h: Int,p: Pose) {
         if(failed || w<=0 || h<=0) return
         if(program==0) prepare()
-        if(p.held && hands.isEmpty()) uploadMesh(item.gloveMesh,hands)
+        if(p.held && hands.isEmpty()) {
+            uploadMesh(item.gloveMesh,hands)
+            // Power-of-two atlases support trilinear filtering even on ES 2.
+            texture(2,R.drawable.gauntlet,sample,true)
+            texture(3,R.drawable.gauntlet_norm,sample,true)
+            texture(4,item.contactMap,1,false)
+            glUniform1i(uniform("gloveColor"),2)
+            glUniform1i(uniform("gloveNormal"),3)
+            glUniform1i(uniform("contactMap"),4)
+        }
+        glUniform1f(uniform("held"),if(p.held) 1f else 0f)
         glViewport(0,0,w,h)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         Matrix.setRotateM(matrix,0,p.roll,0f,0f,1f)
