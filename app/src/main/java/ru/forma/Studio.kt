@@ -20,7 +20,8 @@ import kotlin.math.PI
 internal data class Pose(val yaw: Float=5f, val pitch: Float=-9f, val zoom: Float=1f,
                          val x: Float=0f, val y: Float=0f, val phase: Float=0f,
                          val roll:Float=0f,val upper:Float=0f,val lower:Float=0f,
-                         val held:Boolean=false,val frameX:Float=0f,val frameY:Float=0f)
+                         val held:Boolean=false,val frameX:Float=0f,val frameY:Float=0f,
+                         val flex:Float=0f,val follow:Float=0f)
 
 private val gloves=intArrayOf(R.raw.glove,R.raw.glove22,R.raw.gloveawp,R.raw.glovem4,R.raw.glovede)
 private val knifeGloves=intArrayOf(R.raw.glovek0,R.raw.glovek1,R.raw.glovek2,R.raw.glovek3,R.raw.glovek4)
@@ -35,14 +36,27 @@ internal val Item.contactMap get()=if(box==KNIVES) knifeContacts[knife] else con
 internal fun Pose.inHand(box:Int,t:Float,blend:Float=1f,kind:Int=-1):Pose {
     val knife=box==KNIVES
     val pistol=box==1 || box==4
-    val u=t.coerceIn(0f,1f)
-    val ease=u*u*(3-2*u)
-    val arc=sin(PI*ease).toFloat().coerceAtLeast(0f)*blend
-    val sweep=sin(2*PI*ease).toFloat()*blend
+    fun ease(a:Float,b:Float):Float {
+        val x=((t-a)/(b-a)).coerceIn(0f,1f)
+        return x*x*(3-2*x)
+    }
+    // Lift, hold the broadside briefly, then roll back through the light.
+    // Difference of smooth curves keeps the ends exactly at rest.
+    val out=ease(.03f,if(knife) .26f else .32f)
+    val back=ease(if(knife) .32f else .38f,.76f)
+    val settle=ease(.76f,1f)
+    val sweep=(out-back-(back-settle)*.79f)*blend
+    val arc=(ease(.11f,.51f)-ease(.55f,.96f))*blend
+    val adjust=(ease(.01f,.16f)-ease(.16f,.34f)+
+        .51f*(ease(.6f,.75f)-ease(.75f,.91f)))*blend
+    val lag=if(blend==0f) 0f else (ease(.06f,.23f)-ease(.24f,.45f)-
+        (ease(.45f,.68f)-ease(.7f,.985f)))*blend
     val baseYaw=if(knife) -22f else if(pistol) -28f else -41f
     val basePitch=if(knife) -5f else if(pistol) 2f else 4f
-    val y=baseYaw+(yaw-5f+15*sweep).coerceIn(-16f,21f)
-    val p=basePitch+(pitch+9f+16*arc).coerceIn(-13f,20f)
+    val swing=if(knife) 20f else if(pistol) 17f else 15f
+    val tilt=if(knife) 19f else if(pistol) 14f else 16f
+    val y=baseYaw+(yaw-5f+swing*sweep).coerceIn(-16f,21f)
+    val p=basePitch+(pitch+9f+tilt*arc).coerceIn(-13f,20f)
     // Ease the pull-back as the stock swings into profile. Keep the muzzle
     // and butt in frame as a pair, including at the manual pitch limits.
     val turn=((y-baseYaw)/21f).coerceIn(0f,1f)
@@ -58,7 +72,8 @@ internal fun Pose.inHand(box:Int,t:Float,blend:Float=1f,kind:Int=-1):Pose {
         pistol -> -15f
         else -> -18f
     }
-    return copy(yaw=y,pitch=p,roll=baseRoll+arc*8,
+    return copy(yaw=y,pitch=p,roll=baseRoll+arc*(if(knife) 12f else 8f)-lag*3f,
+        flex=adjust*(if(knife) .012f else if(pistol) .052f else .016f),follow=lag,
         zoom=zoom*z,held=true,upper=0f,lower=0f,
         frameX=if(knife) -.02f else if(pistol) -.088f else -.103f,
         frameY=when {
@@ -328,6 +343,7 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
             glUniform1i(uniform("contactMap"),4)
         }
         glUniform1f(uniform("held"),if(p.held) 1f else 0f)
+        glUniform2f(uniform("gripMotion"),p.flex,p.follow)
         glViewport(0,0,w,h)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         Matrix.setRotateM(matrix,0,p.roll,0f,0f,1f)

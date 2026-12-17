@@ -103,6 +103,27 @@ class StudioTest {
         }
     }
 
+    @Test fun gripFollowsTheArcAndRelaxesWhenTouchTakesOver() {
+        for(item in catalog.distinctBy { it.model }) {
+            val pose=Pose()
+            fun at(t:Float,blend:Float=1f)=pose.inHand(item.box,t,blend,item.knife)
+            val rest=at(0f)
+            assertEquals(0f,rest.flex,0f)
+            assertEquals(0f,rest.follow,0f)
+            assertTrue(at(.16f).flex>0f)
+            assertTrue(at(.22f).follow>0f)
+            assertTrue(at(.72f).follow<0f)
+            for(i in 0..100) {
+                val t=i/100f
+                val frame=at(t)
+                assertTrue(frame.flex in 0f..0.0521f)
+                assertTrue(frame.follow in -1f..1f)
+                assertEquals(frame.flex/2,at(t,.5f).flex,.00001f)
+                assertEquals(rest,at(t,0f))
+            }
+        }
+    }
+
     @Test fun everyModelHasItsOwnGlovesAndValidGeometry() {
         val models=catalog.distinctBy { it.model }
         assertEquals(10,models.map { it.gloveMesh }.distinct().size)
@@ -116,8 +137,14 @@ class StudioTest {
                 val indices=data.int
                 assertTrue(vertices in 1..65535 && indices>0 && indices%3==0)
                 repeat(vertices) {
-                    data.position(data.position()+16)
-                    assertTrue(data.short.toInt() in 5..10)
+                    data.position(data.position()+12)
+                    val u=data.short.toInt()
+                    val v=data.short.toInt()
+                    val material=data.short.toInt()
+                    assertTrue(material in 5..10)
+                    assertTrue(u in 0..4096 && v in 0..4096)
+                    if(material==9) assertTrue(u<=2048 && v>=2816)
+                    if(material==10) assertTrue(u>=2048 && v<=2048)
                     data.short
                 }
                 repeat(indices) { assertTrue((data.short.toInt() and 65535)<vertices) }

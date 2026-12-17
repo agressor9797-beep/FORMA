@@ -38,14 +38,19 @@ void main(){
         vec3 key=normalize(vec3(-.44,.78,.62));
         vec3 viewDir=normalize(vec3(-viewPos.xy*.32,1.));
         vec3 halfVec=normalize(key+viewDir);
-        float spec=pow(max(0.,dot(n,halfVec)),11.+45.*gloss);
-        float rim=pow(1.-clamp(dot(n,viewDir),0.,1.),3.);
-        vec3 light=vec3(.48,.52,.62)+vec3(1.,.945,.84)*max(0.,dot(key,n));
+        float spec=pow(max(0.,dot(n,halfVec)),12.+55.*gloss);
+        // Broad softbox reflection across coated panels and cool cloth sheen.
+        vec3 refl=reflect(-viewDir,n);
+        float strip=panel(refl.xy-vec2(.44,.55),vec2(.46,.065),.16);
+        float grazing=1.-clamp(dot(n,viewDir),0.,1.);
+        float rim=grazing*grazing*grazing;
+        vec3 light=vec3(.43,.47,.56)+vec3(1.,.945,.84)*max(0.,dot(key,n));
         light+=vec3(.38,.43,.51)*max(0.,dot(n,vec3(.81,-.29,.50)));
         float back=max(0.,dot(n,vec3(.78,.47,-.40)));
         vec3 lit=albedo*light+vec3(1.,.94,.83)*spec*(.037+.23*gloss);
         lit+=vec3(.61,.74,.96)*(.15*rim+.21*back*back);
-        if(uv.z>9.5) lit*=.78;
+        lit+=vec3(.87,.93,1.)*(strip*.22*gloss*gloss+grazing*grazing*.065*(1.-gloss));
+        if(uv.z>9.5) lit*=.85;
         gl_FragColor=vec4(lit*ao,1.);
         return;
     }

@@ -6,6 +6,7 @@ varying mediump vec2 lighting;
 varying mediump vec3 viewPos;
 uniform mat4 rotation;
 uniform vec4 framing;
+uniform vec2 gripMotion;
 uniform vec3 material;
 varying mediump vec3 N;
 varying mediump vec3 T;
@@ -13,6 +14,12 @@ varying mediump vec3 uv;
 varying mediump vec3 local;
 void main(){
     local=position/16000.0;
+    // Along each thumb the first UV coordinate runs from heel to tip.
+    // Let the pad lift and settle without pulling the seam out of the palm.
+    if(surface.z==9.0) {
+        float thumb=smoothstep(.22,.96,surface.x/2048.);
+        local+=vec3(.54,.77,.48)*gripMotion.x*thumb;
+    }
     vec3 p=(rotation*vec4(local,1.0)).xyz;
     if(surface.z==10.0) {
         // Leave the wrist in object space. Ease the sleeve out of the viewport
@@ -21,6 +28,9 @@ void main(){
         p.z=mix(p.z,local.z,sleeve);
         p.y-=sleeve*.59;
         p.x=mix(p.x,local.x,sleeve*.86);
+        // Keep both ends pinned. Fabric follows the wrist with a short delay.
+        float lag=sleeve*(1.-sleeve)*gripMotion.y;
+        p.xy+=vec2(.24,-.11)*lag;
     }
     viewPos=p;
     lighting=baked;

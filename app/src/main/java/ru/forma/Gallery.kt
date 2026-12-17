@@ -303,7 +303,13 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
     if(active && replay>=0) key(replay,hands) {
         MotionEffect(item) {
             flourish.snapTo(0f)
-            val duration=if(hands) 2450 else if(item.knife==4) 1950 else 1680
+            val duration=when {
+                hands && item.box==KNIVES -> 2560
+                hands && (item.box==1 || item.box==4) -> 2840
+                hands -> 3120
+                item.knife==4 -> 1950
+                else -> 1680
+            }
             flourish.animateTo(1f,tween(duration,easing=LinearEasing))
         }
     }
