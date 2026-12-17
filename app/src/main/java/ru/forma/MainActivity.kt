@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()).build()
         val sounds = listOf(R.raw.unlock,R.raw.prize,R.raw.rare,R.raw.tick,R.raw.eclipse,
             R.raw.navigate,R.raw.choose,R.raw.credit,R.raw.violet,R.raw.scarlet,R.raw.gilded,
-            R.raw.clasp_left,R.raw.clasp_right,R.raw.lid_rise).map { pool.load(this,it,1) }
+            R.raw.clasp_left,R.raw.clasp_right,R.raw.lid_rise,R.raw.sunrise,R.raw.totality).map { pool.load(this,it,1) }
         setContent {
             DisposableEffect(Unit) { onDispose { pool.release() } }
             MaterialTheme(colorScheme = darkColorScheme(
@@ -92,10 +92,16 @@ class MainActivity : ComponentActivity() {
                     prefs.getInt("quality",2).coerceIn(0,2),
                     prefs.getInt("fps",60).takeIf { it in frameRates } ?: 60)) }
                 val cue: (Int)->Unit = remember {
+                    var sting=0
                     { index ->
                         if(game.audio && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                             val volume=when(index) { 3 -> .48f; 5,6 -> .38f; 7 -> .6f; else -> .8f }
-                            pool.play(sounds[index],volume,volume,1,0,1f)
+                            if(sting!=0 && index in rewardCues) {
+                                pool.stop(sting)
+                                sting=0
+                            }
+                            val stream=pool.play(sounds[index],volume,volume,1,0,1f)
+                            if(index==14 || index==15) sting=stream
                         }
                     }
                 }

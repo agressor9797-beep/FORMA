@@ -16,10 +16,23 @@ import org.robolectric.annotation.Config
 class InterfaceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    // Stop the Compose clock before pressing Open so the test actually skips mid-animation.
+    private fun openAndSkip(button:SemanticsNodeInteraction) {
+        ui.waitForIdle()
+        ui.mainClock.autoAdvance=false
+        try {
+            button.performClick()
+            ui.mainClock.advanceTimeBy(520)
+            ui.onNodeWithText("Пропустить").performClick()
+        } finally {
+            ui.mainClock.autoAdvance=true
+        }
+    }
+
     @Test fun openInspectAndSell() {
         ui.onNodeWithText("5 000 кр.").assertExists()
         ui.onNodeWithText("Открыть", substring=true).performClick()
-        ui.mainClock.advanceTimeBy(6600)
+        ui.mainClock.advanceTimeBy(9500)
         ui.onNodeWithText("Ваш выигрыш").assertExists()
         ui.onNodeWithText("Оставить в инвентаре").performClick()
         ui.onNodeWithText("Инвентарь").performClick()
@@ -84,12 +97,11 @@ class InterfaceTest {
 
     @Test fun fiveSkipRepeatAndKeep() {
         ui.onNodeWithText("×5").performClick()
-        ui.onNodeWithText("Открыть ×5   ·   1 250 кр.").performClick()
-        ui.onNodeWithText("Пропустить").performClick()
+        openAndSkip(ui.onNodeWithText("Открыть ×5   ·   1 250 кр."))
         ui.onNodeWithText("Выигрыши · 5").assertExists()
         ui.onNodeWithText("3 750 кр.").assertExists()
         ui.onNodeWithText("Открыть ещё раз ×5",substring=true).performClick()
-        ui.mainClock.advanceTimeBy(6700)
+        ui.mainClock.advanceTimeBy(9500)
         ui.onNodeWithText("Выигрыши · 5").assertExists()
         ui.onNodeWithText("2 500 кр.").assertExists()
         ui.onNodeWithText("Инвентарь").performClick()
@@ -97,10 +109,8 @@ class InterfaceTest {
     }
 
     @Test fun singleRepeatAndSkip() {
-        ui.onNodeWithText("Открыть ×1",substring=true).performClick()
-        ui.onNodeWithText("Пропустить").performClick()
-        ui.onNodeWithText("Открыть ещё раз",substring=true).performClick()
-        ui.onNodeWithText("Пропустить").performClick()
+        openAndSkip(ui.onNodeWithText("Открыть ×1",substring=true))
+        openAndSkip(ui.onNodeWithText("Открыть ещё раз",substring=true))
         ui.onNodeWithText("Оставить в инвентаре").performClick()
         ui.onNodeWithText("4 500 кр.").assertExists()
         ui.onNodeWithText("Инвентарь").performClick()
@@ -110,8 +120,7 @@ class InterfaceTest {
     @Test fun seriesPriceAndInsufficientBalance() {
         ui.onNodeWithText("АК-47").performClick()
         ui.onNodeWithText("×3").performClick()
-        ui.onNodeWithText("Открыть ×3   ·   750 кр.").performClick()
-        ui.onNodeWithText("Пропустить").performClick()
+        openAndSkip(ui.onNodeWithText("Открыть ×3   ·   750 кр."))
         ui.onNodeWithText("Выигрыши · 3").assertExists()
         ui.onNodeWithText("К кейсам").performClick()
         ui.onNodeWithContentDescription("К витрине").performClick()
@@ -149,8 +158,7 @@ class InterfaceTest {
     }
 
     @Test fun inspectPrizeInBothModes() {
-        ui.onNodeWithText("Открыть ×1",substring=true).performClick()
-        ui.onNodeWithText("Пропустить").performClick()
+        openAndSkip(ui.onNodeWithText("Открыть ×1",substring=true))
         ui.onNodeWithText("Ваш выигрыш").assertExists()
         repeat(2) {
             ui.onNodeWithText("В 2D").performClick()
@@ -216,7 +224,7 @@ class InterfaceTest {
         ui.onNodeWithText("30").assertIsSelected()
         ui.onNodeWithText("Кейсы").performClick()
         ui.onNodeWithText("Открыть ×1",substring=true).performClick()
-        ui.mainClock.advanceTimeBy(6700)
+        ui.mainClock.advanceTimeBy(9500)
         ui.onNodeWithText("Ваш выигрыш").assertExists()
         ui.onNodeWithText("Оставить в инвентаре").performClick()
         ui.onNodeWithText("4 750 кр.").assertExists()
@@ -239,7 +247,7 @@ class InterfaceTest {
         ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
         ui.onNodeWithText("×3").performClick()
         ui.onNodeWithText("Открыть ×3   ·   ${credits(cost*3)}").performClick()
-        ui.mainClock.advanceTimeBy(6750)
+        ui.mainClock.advanceTimeBy(9500)
         ui.onNodeWithText("Выигрыши · 3").assertExists()
         ui.onNodeWithText(credits(5000-cost*3)).assertExists()
         ui.onNodeWithText("Инвентарь").performClick()
@@ -254,8 +262,7 @@ class InterfaceTest {
 
     @Test fun freeAndProtect() {
         ui.onNodeWithText("Центр").performClick()
-        ui.onNodeWithText("Бесплатный кейс").performClick()
-        ui.onNodeWithText("Пропустить").performClick()
+        openAndSkip(ui.onNodeWithText("Бесплатный кейс"))
         ui.onNodeWithText("Защитить").performScrollTo().performClick()
         ui.onNodeWithText("Предмет защищён").assertExists()
         ui.onNodeWithText("Оставить в инвентаре").performClick()
@@ -302,8 +309,7 @@ class InterfaceTest {
         ui.onNodeWithText("Кейс «АК-47»").performTouchInput { swipeLeft() }
         ui.onNodeWithText("Кейс «G22»").assertExists()
         ui.onNodeWithText("×3").performClick()
-        ui.onNodeWithText("Открыть ×3",substring=true).performClick()
-        ui.onNodeWithText("Пропустить").performClick()
+        openAndSkip(ui.onNodeWithText("Открыть ×3",substring=true))
         ui.onNodeWithText("Инвентарь").performClick()
         ui.onNodeWithText("Выбрать").performClick()
         ui.onNodeWithText("Все без защиты").performClick()
@@ -339,9 +345,12 @@ class InterfaceTest {
             ui.onNodeWithText("Кейс «Desert Eagle»").assertExists()
         }
         ui.onNodeWithText("×$count").performClick()
-        ui.onNodeWithText("Открыть ×$count",substring=true).performClick()
-        if(count==3) ui.onNodeWithText("Пропустить").performClick()
-        else ui.mainClock.advanceTimeBy(6750)
+        val button=ui.onNodeWithText("Открыть ×$count",substring=true)
+        if(count==3) openAndSkip(button)
+        else {
+            button.performClick()
+            ui.mainClock.advanceTimeBy(9500)
+        }
         fun saved()=Game.decode(ui.activity.getSharedPreferences("forma",0).getString("game",null)!!)
         val original=saved()
         ui.onAllNodesWithText("Осмотреть").assertCountEquals(count)

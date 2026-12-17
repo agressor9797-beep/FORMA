@@ -13,7 +13,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
@@ -37,7 +36,9 @@ internal class RollTiming(grade:Int): Easing {
         0 -> 0
         1 -> 240
         2 -> 320
-        else -> 390
+        3 -> 390
+        EXCLUSIVE -> 1020
+        else -> 1180
     }
     val duration=rollMs+extra
     override fun transform(fraction:Float):Float {
@@ -51,11 +52,16 @@ internal class RollTiming(grade:Int): Easing {
 @Composable
 internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -> Unit) {
     val progress = remember { Animatable(0f) }
-    val glow = remember { Animatable(0f) }
+
     val click by rememberUpdatedState(tick)
     val done by rememberUpdatedState(finish)
     val multi = drops.size > 1
-    val timing=remember(drops) { RollTiming(drops.maxOf { it.grade }) }
+    val hero=remember(drops) { drops.maxBy { it.grade } }
+    val timing=remember(hero) { RollTiming(hero.grade) }
+    val cue=LocalCue.current
+    val beat=remember { Animatable(0f) }
+    val showFinale by remember { derivedStateOf { hero.grade>=EXCLUSIVE && beat.value>0f } }
+    val glow=remember { derivedStateOf { (beat.value*2.7f).coerceIn(0f,1f) } }
     val tint=Color(cases[drops.first().box].tint)
     val center by remember { derivedStateOf { progress.value.roundToInt() } }
     val landed by remember { derivedStateOf { progress.value == travel.toFloat() } }
@@ -69,8 +75,8 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
                 click()
             }
         }
-        glow.animateTo(1f, tween(260))
-        delay(300)
+        if(hero.grade>=EXCLUSIVE) cue(if(hero.grade==SECRET) 15 else 14)
+        beat.animateTo(1f,tween(landingMs(hero.grade),easing=LinearEasing))
         done()
     }
     Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
@@ -95,6 +101,7 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
                 Box(rowSize.fillMaxWidth().clipToBounds(),contentAlignment=Alignment.Center) {
                     Box(Modifier.matchParentSize().graphicsLayer { alpha=glow.value }
                         .background(Brush.radialGradient(listOf(accent.copy(.72f),Color.Transparent))))
+                    Box(Modifier.matchParentSize().spotlight(won.grade,beat))
                     // Keep only nearby cards composed. Their identity stays stable as the strip moves.
                     for (i in center..center+2*side) key(i) {
                         val item = strip[i]
@@ -125,6 +132,7 @@ internal fun ColumnScope.Wheel(drops: List<Item>, tick: () -> Unit, finish: () -
             }
             Marker()
         }
+        if(showFinale) Finale(hero,beat)
         // Carry the last light from the case across the cut into the moving strip.
         Box(Modifier.matchParentSize().drawBehind {
             spill(tint,(1f-progress.value/4f).coerceIn(0f,1f))
@@ -228,6 +236,7 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
     val cue=LocalCue.current
     val done by rememberUpdatedState(finish)
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var decoded by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         DataInputStream(res.openRawResource(listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde)[box]).buffered()).use { input ->
             var last=-1
@@ -242,6 +251,7 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
                         }
                         BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply { inSampleSize=sample }).asImageBitmap()
                     }
+                    decoded=index
                 }
             }
         }
@@ -258,7 +268,7 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
         done()
     }
     val poster=listOf(R.drawable.unseal_start,R.drawable.start22,R.drawable.startawp,R.drawable.startm4,R.drawable.startde)[box]
-    Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
+    Box(Modifier.weight(1f).fillMaxWidth().caseShot(box,decoded,tint).drawBehind {
         val light=((time.value-.47f)*2.5f).coerceIn(0f,1f)
         drawRect(Brush.radialGradient(listOf(tint.copy(.12f+.45f*light),Color.Transparent)))
     },contentAlignment=Alignment.Center) {
