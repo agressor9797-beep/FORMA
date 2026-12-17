@@ -34,7 +34,7 @@ internal val disabledSurface = Color(0xff293240)
 internal val gold = Color(0xffffb56d)
 internal val round = RoundedCornerShape(18.dp)
 internal val rarity = listOf(0xff619bff,0xffbb87ff,0xffff78cc,0xffff6868,0xffffc64b,0xffffeca7).map { Color(it) }
-internal val crates = listOf(R.drawable.case47,R.drawable.case22,R.drawable.caseawp,R.drawable.casem4,R.drawable.casede,R.drawable.casek)
+internal val crates = listOf(R.drawable.case47,R.drawable.case22,R.drawable.caseawp,R.drawable.casem4,R.drawable.casede,R.drawable.casek,R.drawable.caseagents)
 internal val art = listOf(listOf(
     R.drawable.ak0, R.drawable.ak1, R.drawable.ak2, R.drawable.ak3, R.drawable.ak4,
     R.drawable.ak5, R.drawable.ak6, R.drawable.ak7, R.drawable.ak8, R.drawable.ak9,
@@ -64,6 +64,9 @@ internal val art = listOf(listOf(
     R.drawable.kskin0, R.drawable.kskin1, R.drawable.kskin2, R.drawable.kskin3, R.drawable.kskin4,
     R.drawable.kskin5, R.drawable.kskin6, R.drawable.kskin7, R.drawable.kskin8, R.drawable.kskin9,
     R.drawable.kskin10, R.drawable.kskin11, R.drawable.kskin12, R.drawable.kskin13, R.drawable.kskin14
+),listOf(
+    R.drawable.agent0,R.drawable.agent1,R.drawable.agent2,R.drawable.agent3,
+    R.drawable.agent4,R.drawable.agent5,R.drawable.agent6,R.drawable.agent7
 ))
 
 internal fun credits(n: Number) = n.toString().reversed().chunked(3).joinToString(" ").reversed()+" кр."
@@ -177,7 +180,10 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
     Column(Modifier.fillMaxSize().background(bg).ambience(tab==0 && detail==null && selected==null && results==null && spinning==null).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.emblem),null, Modifier.size(36.dp).clip(CircleShape))
+            val avatar=remember(game.items,game.progress.avatarId) { game.avatar }
+            Image(painterResource(avatar?.let { art[AGENTS][it.finish] } ?: R.drawable.emblem),
+                avatar?.let { "Аватар · ${it.skin}" },Modifier.size(38.dp).clip(CircleShape)
+                    .clickable(enabled=spinning==null) { tab=3;results=null })
             Column(Modifier.clickable(enabled=spinning==null) { tab=3;results=null }.padding(start=8.dp)) {
                 Text("ФОРМА",fontSize=17.sp,color=foreground,fontWeight=Bold,letterSpacing=2.sp)
                 Text("${game.rank}  ·  Ур. ${game.level}",fontSize=11.sp,color=gold)
@@ -223,7 +229,7 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
                     if(game.items.isEmpty()) {
                         Column(Modifier.weight(1f).fillMaxWidth(),Arrangement.Center,Alignment.CenterHorizontally) {
                             Image(painterResource(crates[0]),null,Modifier.size(140.dp))
-                            Text("Здесь появятся ваши скины",color=muted)
+                            Text("Здесь появятся скины и оперативницы",color=muted)
                             TextButton({tab=0}) { Text("К кейсам") }
                         }
                     } else Inventory(game,save) { play(6); selected=it }
@@ -272,6 +278,8 @@ private fun Simulator(game: Game, play: (Int) -> Unit, graphics: (Graphics)->Uni
         Inspect(item,tab!=1 && results==null,{selected=null},
             repeatOpen=if(single) ({ openCase(item.box,1) }) else null, balance=game.balance,
             locked=item.serial in game.progress.locks,starred=item.serial in game.progress.stars,
+            avatar=game.progress.avatarId==item.serial,
+            chooseAvatar={ save(game.toggleAvatar(item.serial)); play(6) },
             mark={ save(game.mark(item.serial,it)) }) {
             play(7)
             save(game.sell(item.serial))
@@ -294,6 +302,18 @@ private fun ColumnScope.Profile(game: Game, day: Long, graphics: (Graphics)->Uni
             Text("Звук  ",color=muted)
             Switch(game.audio,{save(game.copy(audio=it))})
         }
+        PromoEntry(game,save)
+        game.avatar?.let { agent ->
+            Row(Modifier.fillMaxWidth().background(panel,round).padding(10.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Image(painterResource(art[AGENTS][agent.finish]),null,Modifier.size(54.dp).clip(CircleShape))
+                Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
+                    Text(agent.skin,color=foreground,fontWeight=Bold)
+                    Text(agent.model,color=muted,fontSize=13.sp)
+                }
+                TextButton({save(game.toggleAvatar(agent.serial))}) { Text("Снять аватар") }
+            }
+        }
         Column(Modifier.fillMaxWidth().clip(round).background(
             Brush.linearGradient(listOf(Color(0xff3d3027),panel))).padding(16.dp)) {
             Text("Ежедневная награда",fontSize=19.sp,color=foreground,fontWeight=Bold)
@@ -308,7 +328,7 @@ private fun ColumnScope.Profile(game: Game, day: Long, graphics: (Graphics)->Uni
         Column(Modifier.fillMaxWidth().background(panel,round).padding(16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("Открыто кейсов" to game.opened.toString(),
-                "Продано скинов" to game.sold.toString(),
+                "Продано предметов" to game.sold.toString(),
                 "Выручка с версии 1.1" to credits(game.revenue),
                 "Контракты" to game.contracts.toString(),
                 "Стоимость инвентаря" to credits(game.items.sumOf { it.price }),
@@ -321,8 +341,8 @@ private fun ColumnScope.Profile(game: Game, day: Long, graphics: (Graphics)->Uni
         }
         Text("Достижения · ${game.goals.count { it.progress>=it.target }}/${game.goals.size}",
             color=foreground,fontSize=21.sp,fontWeight=Bold)
-        game.goals.zip(listOf("Открыть кейс","Открыть 50 кейсов","Продать 10 скинов",
-            "Заключить контракт","Получить 7 наград","Получить эксклюзивный скин")).forEach { (goal,hint) ->
+        game.goals.zip(listOf("Открыть кейс","Открыть 50 кейсов","Продать 10 предметов",
+            "Заключить контракт","Получить 7 наград","Получить эксклюзивный предмет")).forEach { (goal,hint) ->
             val done=goal.progress>=goal.target
             Row(Modifier.fillMaxWidth().background(panel,round).padding(14.dp),
                 verticalAlignment=Alignment.CenterVertically) {
@@ -346,10 +366,10 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
     val pool = game.items.filter { it.serial !in game.progress.locks && it.grade<EXCLUSIVE && (grade==null || grade==it.grade) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=16.dp)) {
         Text("Контракт · ${ids.size}/$INPUTS",Modifier.padding(vertical=10.dp),fontSize=24.sp,color=foreground,fontWeight=Bold)
-        Text("Выберите 5 скинов одной редкости. Взамен получите один на уровень выше. Эксклюзивные и секретные скины не участвуют.",
+        Text("Выберите 5 предметов одной редкости. Взамен получите один на уровень выше. Эксклюзивные и секретные предметы не участвуют.",
             color=muted,fontSize=14.sp,lineHeight=19.sp)
         if(pool.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-            Text("Нет подходящих скинов",color=muted)
+            Text("Нет подходящих предметов",color=muted)
         } else LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),
             contentPadding=PaddingValues(vertical=14.dp),
             horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -366,7 +386,7 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
             TextButton({ids=emptySet()},enabled=ids.isNotEmpty(),
                 colors=ButtonDefaults.textButtonColors(disabledContentColor=muted)) { Text("Сбросить") }
             Button({confirm=true},Modifier.weight(1f),enabled=ids.size==INPUTS,colors=actionColors(gold)) {
-                Text(if(grade==null) "Выберите скины" else "Обмен · ${grades[grade+1]}")
+                Text(if(grade==null) "Выберите предметы" else "Обмен · ${grades[grade+1]}")
             }
         }
     }
@@ -374,7 +394,7 @@ private fun ColumnScope.Contracts(game: Game, complete: (Game) -> Unit) {
         containerColor=panel, titleContentColor=foreground, textContentColor=muted,
         onDismissRequest={confirm=false},
         title={Text("Подтвердить обмен?")},
-        text={Text("Будут списаны 5 скинов на сумму ${credits(chosen.sumOf { it.price })}. Результат — ${grades[grade+1].lowercase()} скин со случайным износом. Коллекция выбирается случайно по одному из пяти предметов, затем все скины следующей редкости этой коллекции равновероятны. Отменить обмен нельзя.")},
+        text={Text("Будут списаны 5 предметов на сумму ${credits(chosen.sumOf { it.price })}. Результат — ${grades[grade+1].lowercase()} предмет. Коллекция выбирается случайно по одному из пяти предметов, затем все предметы следующей редкости этой коллекции равновероятны. Отменить обмен нельзя.")},
         confirmButton={TextButton({
             confirm=false
             val result=game.trade(ids)

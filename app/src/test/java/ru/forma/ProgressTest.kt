@@ -103,4 +103,37 @@ class ProgressTest {
         }
         assertNull(Game(balance=399).battle(2))
     }
+
+    @Test fun promoSurvivesUpdateAndRestart() {
+        val old=Game.decode("4370,50,2,7,1900,0,0,5,0,0,0#0,0,1,0,0,0,0,0///|52,2,14,910|51,1,7,152")
+        assertTrue(old.progress.claimedPromos.isEmpty())
+        assertNull(old.avatar)
+        assertSame(old,old.applyPromo("glozz1"))
+        val bonus=old.applyPromo(" GloZZi ")
+        assertEquals(old.copy(balance=9370,progress=old.progress.copy(claimedPromos=setOf("glozzi"))),bonus)
+        val restored=Game.decode(bonus.encode())
+        assertEquals(bonus,restored)
+        assertSame(restored,restored.applyPromo("glozzi"))
+    }
+
+    @Test fun portraitsKeepTheirValueAndFollowInventory() {
+        val squad=catalog.filter { it.isAgent }
+        assertEquals((116..123).toList(),squad.map { it.albumIndex })
+        var game=Game().applyPromo("glozzi")
+        repeat(INPUTS) { game=game.buy(squad.first(),42) }
+        val id=game.items.first().serial
+        val equipped=game.toggleAvatar(id)
+        assertEquals(game,equipped.toggleAvatar(id))
+        assertEquals(equipped,Game.decode(equipped.encode()))
+        assertEquals("Сахара",equipped.avatar?.skin)
+        assertNull(equipped.sell(id).avatar)
+        val traded=equipped.trade(equipped.items.map { it.serial }.toSet(),Random(3))
+        assertNull(traded.progress.avatarId)
+        assertTrue(traded.items.single().isAgent)
+        assertEquals(1,traded.items.single().grade)
+        assertEquals(0,traded.items.single().wear)
+        val drops=traded.openBatch(AGENTS,5,Random(9))
+        assertTrue(drops.items.all { it.isAgent && it.wear==0 && drops.progress.seen.testBit(it.albumIndex) })
+        assertEquals(drops,Game.decode(drops.encode()))
+    }
 }

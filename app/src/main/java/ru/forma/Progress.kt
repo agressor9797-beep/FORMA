@@ -4,21 +4,23 @@ import kotlin.random.Random
 import java.math.BigInteger
 
 const val DAY = 86_400_000L
-val catalog = cases.flatMapIndexed { b,c -> c.finishes.indices.map { Item(0,b,it,500) } }
+val catalog = cases.flatMapIndexed { b,c -> c.finishes.indices.map { Item(0,b,it,if(b==AGENTS) 0 else 500) } }
 val Item.code get() = box*100+finish
-// Permanent bit offsets in the save format for AK, G22, AWP, M4, Desert Eagle and knives. Keep these stable across releases.
-private val offsets=intArrayOf(0,26,41,56,81,101)
+// Permanent bit offsets in the save format for AK, G22, AWP, M4, Desert Eagle, knives and agents. Keep these stable across releases.
+private val offsets=intArrayOf(0,26,41,56,81,101,116)
 val Item.albumIndex get() = offsets[box]+finish
 data class Deal(val code:Int,val amount:Long,val day:Long)
 data class Progress(
     val seen:BigInteger=BigInteger.ZERO, val medals:Int=0, val paidLevel:Int=1, val extra:Long=0,
     val freeAt:Long=0, val battles:Long=0, val wins:Long=0, val attempts:Long=0,
     val stars:Set<Long> = emptySet(), val locks:Set<Long> = emptySet(),
-    val deals:List<Deal> = emptyList()
+    val deals:List<Deal> = emptyList(),
+    val claimedPromos:Set<String> = emptySet(), val avatarId:Long?=null
 ) {
     fun encode()=listOf(listOf(seen,medals,paidLevel,extra,freeAt,battles,wins,attempts).joinToString(","),
         stars.joinToString(","),locks.joinToString(","),
-        deals.joinToString(";") { "${it.code},${it.amount},${it.day}" }).joinToString("/")
+        deals.joinToString(";") { "${it.code},${it.amount},${it.day}" },
+        claimedPromos.joinToString(","),avatarId?.toString().orEmpty()).joinToString("/")
     companion object {
         fun decode(raw:String):Progress {
             val a=raw.split("/")
@@ -30,7 +32,8 @@ data class Progress(
                 a[3].split(";").filter { it.isNotEmpty() }.map {
                     val (code,amount,day)=it.split(",")
                     Deal(code.toInt(),amount.toLong(),day.toLong())
-                })
+                },a.getOrNull(4).orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
+                a.getOrNull(5)?.toLongOrNull())
         }
     }
 }
@@ -51,7 +54,8 @@ fun Game.mark(id:Long,lock:Boolean):Game {
     return copy(progress=if(lock) progress.copy(locks=progress.locks.toggle()) else progress.copy(stars=progress.stars.toggle()))
 }
 fun Game.removeItems(ids:Set<Long>)=copy(items=items.filterNot { it.serial in ids },
-    progress=progress.copy(stars=progress.stars-ids,locks=progress.locks-ids))
+    progress=progress.copy(stars=progress.stars-ids,locks=progress.locks-ids,
+        avatarId=progress.avatarId?.takeUnless { it in ids }))
 fun Game.receive(drops:List<Item>)=copy(items=drops+items,best=maxOf(best,drops.maxOf { it.grade }),
     progress=progress.copy(seen=drops.fold(progress.seen) { bits,item -> bits.setBit(item.albumIndex) }))
 val Game.nextId get()=opened+contracts+progress.extra+1
@@ -94,7 +98,7 @@ fun Game.upgrade(id:Long,target:Item,rng:Random=Random.Default):Game {
 data class Battle(val game:Game,val player:Item,val rival:Item)
 fun Game.battle(box:Int,rng:Random=Random.Default):Battle? {
     if(box !in cases.indices || balance<cases[box].cost) return null
-    fun draw(id:Long)=Item(id,box,cases[box].drawFinish(rng),rng.nextInt(1001))
+    fun draw(id:Long)=Item(id,box,cases[box].drawFinish(rng),drawWear(box,rng))
     val player=draw(nextId)
     val rival=draw(nextId+1)
     val win=player.price>rival.price

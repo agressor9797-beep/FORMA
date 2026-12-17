@@ -19,69 +19,7 @@ import kotlin.math.PI
 
 internal data class Pose(val yaw: Float=5f, val pitch: Float=-9f, val zoom: Float=1f,
                          val x: Float=0f, val y: Float=0f, val phase: Float=0f,
-                         val roll:Float=0f,val upper:Float=0f,val lower:Float=0f,
-                         val held:Boolean=false,val frameX:Float=0f,val frameY:Float=0f,
-                         val flex:Float=0f,val follow:Float=0f)
-
-private val gloves=intArrayOf(R.raw.glove,R.raw.glove22,R.raw.gloveawp,R.raw.glovem4,R.raw.glovede)
-private val knifeGloves=intArrayOf(R.raw.glovek0,R.raw.glovek1,R.raw.glovek2,R.raw.glovek3,R.raw.glovek4)
-internal val Item.gloveMesh get()=if(box==KNIVES) knifeGloves[knife] else gloves[box]
-
-private val contacts=intArrayOf(R.drawable.contact,R.drawable.contact22,R.drawable.contactawp,R.drawable.contactm4,R.drawable.contactde)
-private val knifeContacts=intArrayOf(R.drawable.contactk0,R.drawable.contactk1,R.drawable.contactk2,R.drawable.contactk3,R.drawable.contactk4)
-internal val Item.contactMap get()=if(box==KNIVES) knifeContacts[knife] else contacts[box]
-
-// The studio allows unlimited turns. In hand, the camera follows a short wrist arc.
-// Bake the hands in the same model coordinates and transform all parts together.
-internal fun Pose.inHand(box:Int,t:Float,blend:Float=1f,kind:Int=-1):Pose {
-    val knife=box==KNIVES
-    val pistol=box==1 || box==4
-    fun ease(a:Float,b:Float):Float {
-        val x=((t-a)/(b-a)).coerceIn(0f,1f)
-        return x*x*(3-2*x)
-    }
-    // Lift, hold the broadside briefly, then roll back through the light.
-    // Difference of smooth curves keeps the ends exactly at rest.
-    val out=ease(.03f,if(knife) .26f else .32f)
-    val back=ease(if(knife) .32f else .38f,.76f)
-    val settle=ease(.76f,1f)
-    val sweep=(out-back-(back-settle)*.34f)*blend
-    val arc=(ease(.10f,.40f)-ease(.55f,.93f))*blend
-    val adjust=(ease(.01f,.17f)-ease(.17f,.37f)+
-        .33f*(ease(.63f,.78f)-ease(.78f,.97f)))*blend
-    val lag=if(blend==0f) 0f else (ease(.06f,.23f)-ease(.24f,.45f)-
-        (ease(.45f,.68f)-ease(.7f,.985f)))*blend
-    // Start near the shoulder, then present the finish in profile.
-    val baseYaw=if(knife) -35f else if(pistol) -47f else -56f
-    val basePitch=if(knife) 14f else 10f
-    val swing=if(pistol) 26f else 23f
-    val tilt=if(knife) 14f else if(pistol) -9f else -7f
-    val pan=(yaw-5f+swing*sweep).coerceIn(-11f,26f)
-    val rise=(pitch+9f+tilt*arc).coerceIn(-18f,15f)
-    val turn=(pan/26f).coerceAtLeast(0f)
-    val lift=(rise/15f).coerceAtLeast(0f)
-    val z=when {
-        knife -> .94f
-        pistol -> .862f*(1-.055f*lift)
-        else -> (1.285f-turn*(1.55f-.55f*turn)*.225f)*(1-.09f*lift)
-    }
-    val baseRoll=when {
-        knife && kind in 2..3 -> -13f
-        knife -> -21f
-        pistol -> -17f
-        else -> -16f
-    }
-    return copy(yaw=baseYaw+pan,pitch=basePitch+rise,roll=baseRoll+arc*(if(knife) 10f else 6f)-lag*2f,
-        flex=adjust*(if(knife) .014f else if(pistol) .039f else .015f),follow=lag,
-        zoom=zoom*z,held=true,upper=0f,lower=0f,
-        frameX=if(knife) -.02f else if(pistol) -.06f else -.099f,
-        frameY=when {
-            knife -> .125f
-            pistol -> .036f+.023f*lift
-            box==2 -> .047f+.057f*lift
-            else -> -.06f+.033f*lift
-        })
-}
+                         val roll:Float=0f,val upper:Float=0f,val lower:Float=0f)
 
 internal val knifeMeshes=intArrayOf(R.raw.studiok0,R.raw.studiok1,R.raw.studiok2,R.raw.studiok3,R.raw.studiok4)
 
@@ -253,11 +191,41 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         glClearColor(0f,0f,0f,0f)
         // Each chunk uses 16-bit indices and nine signed shorts plus two lighting bytes per vertex.
         val model=if(item.box==KNIVES) knifeMeshes[item.knife] else listOf(R.raw.studio,R.raw.studio22,R.raw.studioawp,R.raw.studiom4,R.raw.studiode)[item.box]
-        uploadMesh(model,parts)
+        val bytes=res.openRawResource(model).use { it.readBytes() }
+        val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
+        data.put(bytes).rewind()
+        fun upload(target: Int,size: Int): Int {
+            val ids=IntArray(1)
+            glGenBuffers(1,ids,0)
+            glBindBuffer(target,ids[0])
+            glBufferData(target,size,data,GL_STATIC_DRAW)
+            data.position(data.position()+size)
+            return ids[0]
+        }
+        while(data.hasRemaining()) {
+            val vertices=data.int
+            val count=data.int
+            parts+=Part(upload(GL_ARRAY_BUFFER,vertices*20),upload(GL_ELEMENT_ARRAY_BUFFER,count*2),count)
+        }
         // ES 2 only guarantees mipmaps for power-of-two images.
         val mipmaps=sample<4 && glGetString(GL_EXTENSIONS).split(' ').contains("GL_OES_texture_npot")
-        texture(0,paint,sample,mipmaps)
-        texture(1,R.drawable.scuffs,sample,mipmaps)
+        val textures=IntArray(2)
+        glGenTextures(2,textures,0)
+        listOf(paint,R.drawable.scuffs).forEachIndexed { index,id ->
+            val bitmap=BitmapFactory.decodeResource(res,id,BitmapFactory.Options().apply { inSampleSize=sample })
+            glActiveTexture(GL_TEXTURE0+index)
+            glBindTexture(GL_TEXTURE_2D,textures[index])
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GL_TEXTURE_2D,0,bitmap,0)
+            if(mipmaps) {
+                glGenerateMipmap(GL_TEXTURE_2D)
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
+            }
+            bitmap.recycle()
+        }
         glUniform1i(uniform("paint"),0)
         glUniform1i(uniform("wearMap"),1)
         glUniform1f(uniform("voidEye"),if(item.box==4 && item.grade==SECRET) 1f else 0f)
@@ -287,61 +255,11 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         check(glGetError()==GL_NO_ERROR)
     }
 
-    private fun texture(unit:Int,id:Int,downsample:Int,mipmaps:Boolean) {
-        val texture=IntArray(1)
-        glGenTextures(1,texture,0)
-        val bitmap=BitmapFactory.decodeResource(res,id,BitmapFactory.Options().apply { inSampleSize=downsample })
-        glActiveTexture(GL_TEXTURE0+unit)
-        glBindTexture(GL_TEXTURE_2D,texture[0])
-        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
-        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
-        GLUtils.texImage2D(GL_TEXTURE_2D,0,bitmap,0)
-        if(mipmaps) {
-            glGenerateMipmap(GL_TEXTURE_2D)
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
-        }
-        bitmap.recycle()
-    }
-
-    private val hands=mutableListOf<Part>()
-    private fun uploadMesh(model:Int,target:MutableList<Part>) {
-        val bytes=res.openRawResource(model).use { it.readBytes() }
-        val data=ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
-        data.put(bytes).rewind()
-        fun upload(target: Int,size: Int): Int {
-            val ids=IntArray(1)
-            glGenBuffers(1,ids,0)
-            glBindBuffer(target,ids[0])
-            glBufferData(target,size,data,GL_STATIC_DRAW)
-            data.position(data.position()+size)
-            return ids[0]
-        }
-        while(data.hasRemaining()) {
-            val vertices=data.int
-            val count=data.int
-            target+=Part(upload(GL_ARRAY_BUFFER,vertices*20),upload(GL_ELEMENT_ARRAY_BUFFER,count*2),count)
-        }
-    }
-
     private val articulated=FloatArray(16)
 
     fun draw(w: Int,h: Int,p: Pose) {
         if(failed || w<=0 || h<=0) return
         if(program==0) prepare()
-        if(p.held && hands.isEmpty()) {
-            uploadMesh(item.gloveMesh,hands)
-            // Power-of-two atlases support trilinear filtering even on ES 2.
-            texture(2,R.drawable.gauntlet,sample,true)
-            texture(3,R.drawable.gauntlet_norm,sample,true)
-            texture(4,item.contactMap,1,false)
-            glUniform1i(uniform("gloveColor"),2)
-            glUniform1i(uniform("gloveNormal"),3)
-            glUniform1i(uniform("contactMap"),4)
-        }
-        glUniform1f(uniform("held"),if(p.held) 1f else 0f)
-        glUniform2f(uniform("gripMotion"),p.flex,p.follow)
         glViewport(0,0,w,h)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         Matrix.setRotateM(matrix,0,p.roll,0f,0f,1f)
@@ -349,33 +267,26 @@ private class StudioRenderer(val surface: SurfaceTexture,val res: Resources,val 
         Matrix.rotateM(matrix,0,p.yaw,0f,1f,0f)
         glUniform1f(uniform("eclipse"),if(item.grade==SECRET) p.phase else -1f)
         glUniformMatrix4fv(uniform("rotation"),1,false,matrix,0)
-        val framing=if(p.held) minOf(1f,1.3f*h/w) else 1f
-        glUniform4f(uniform("framing"),p.zoom*framing,p.zoom*framing*w/h,
-            p.x*2/w+p.frameX*framing,-p.y*2/h+p.frameY)
+        glUniform4f(uniform("framing"),p.zoom,p.zoom*w/h,p.x*2/w,-p.y*2/h)
         parts.forEachIndexed { index,part ->
-            if(!p.held && item.knife==4 && index>0) {
+            if(item.knife==4 && index>0) {
                 val pivot=if(index==1) .06435f else -.06435f
                 Matrix.translateM(articulated,0,matrix,0,.024f,pivot,0f)
                 Matrix.rotateM(articulated,0,if(index==1) p.upper else p.lower,0f,0f,1f)
                 Matrix.translateM(articulated,0,-.024f,-pivot,0f)
                 glUniformMatrix4fv(uniform("rotation"),1,false,articulated,0)
             }
-            drawPart(part)
+            glBindBuffer(GL_ARRAY_BUFFER,part.vertices)
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,part.indices)
+            for(i in 0..2) {
+                glEnableVertexAttribArray(i)
+                glVertexAttribPointer(i,3,GL_SHORT,false,20,i*6)
+            }
+            glEnableVertexAttribArray(3)
+            glVertexAttribPointer(3,2,GL_UNSIGNED_BYTE,true,20,18)
+            glDrawElements(GL_TRIANGLES,part.count,GL_UNSIGNED_SHORT,0)
         }
-        if(p.held) hands.forEach { drawPart(it) }
         check(glGetError()==GL_NO_ERROR && eglSwapBuffers(display,window))
-    }
-
-    private fun drawPart(part:Part) {
-        glBindBuffer(GL_ARRAY_BUFFER,part.vertices)
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,part.indices)
-        for(i in 0..2) {
-            glEnableVertexAttribArray(i)
-            glVertexAttribPointer(i,3,GL_SHORT,false,20,i*6)
-        }
-        glEnableVertexAttribArray(3)
-        glVertexAttribPointer(3,2,GL_UNSIGNED_BYTE,true,20,18)
-        glDrawElements(GL_TRIANGLES,part.count,GL_UNSIGNED_SHORT,0)
     }
 
     fun close() {

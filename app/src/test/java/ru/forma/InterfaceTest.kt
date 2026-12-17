@@ -39,7 +39,7 @@ class InterfaceTest {
         ui.onNodeWithText("Инвентарь · 1").assertExists()
         ui.onAllNodesWithText(" кр.",substring=true)[1].performClick()
         ui.onNodeWithText("Продать за",substring=true).performClick()
-        ui.onNodeWithText("Здесь появятся ваши скины").assertExists()
+        ui.onNodeWithText("Здесь появятся скины и оперативницы").assertExists()
     }
 
     @Test fun profileAndGift() {
@@ -48,7 +48,7 @@ class InterfaceTest {
         ui.onNodeWithText("5 750 кр.").assertExists()
         ui.onNodeWithText("Сегодня получено +750 кр.").assertExists()
         ui.onNodeWithText("Контракт").performClick()
-        ui.onNodeWithText("Нет подходящих скинов").assertExists()
+        ui.onNodeWithText("Нет подходящих предметов").assertExists()
     }
 
     @Test fun contractFromSave() {
@@ -83,6 +83,7 @@ class InterfaceTest {
     @Test fun galleryAndZoom() {
         ui.onNodeWithText("АК-47").performClick()
         ui.onNodeWithText("Орех").performClick()
+        ui.onNodeWithText("В руках").assertDoesNotExist()
         ui.onNodeWithText("+").performClick()
         ui.onNodeWithText("1,5×").assertExists()
         ui.onNodeWithText("1,5×").performClick()
@@ -279,9 +280,11 @@ class InterfaceTest {
         ui.onNodeWithText("Центр").performClick()
         ui.onNodeWithText("Рынок").performClick()
         ui.onNodeWithText("Орех").performClick()
+        ui.onNodeWithText("В руках").assertDoesNotExist()
         ui.onNodeWithText("Купить за",substring=true).performClick()
         ui.onNodeWithText("Продажа").performClick()
         ui.onNodeWithText("Орех").performClick()
+        ui.onNodeWithText("В руках").assertDoesNotExist()
         ui.onNodeWithText("Продать за",substring=true).performClick()
         ui.onNodeWithText("История").performClick()
         ui.onAllNodesWithText("Орех").assertCountEquals(2)
@@ -295,6 +298,7 @@ class InterfaceTest {
         ui.onNodeWithText("Центр").performClick()
         ui.onNodeWithText("Апгрейд").performClick()
         ui.onNodeWithText("Орех").performClick()
+        ui.onNodeWithText("В руках").assertDoesNotExist()
         ui.onNodeWithText("Метель").performClick()
         ui.onNodeWithText("Вы отдаёте",substring=true).assertExists()
         ui.onNodeWithText("Отмена").performClick()
@@ -315,12 +319,12 @@ class InterfaceTest {
         ui.onNodeWithText("Все без защиты").performClick()
         ui.onNodeWithText("Продать · 3").performClick()
         ui.onNodeWithText("Подтвердить").performClick()
-        ui.onNodeWithText("Здесь появятся ваши скины").assertExists()
+        ui.onNodeWithText("Здесь появятся скины и оперативницы").assertExists()
     }
 
     @Test fun allCaseMoviesMatchPlaybackClock() {
         val res=ui.activity.resources
-        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde,R.raw.unsealk)) {
+        for(id in listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde,R.raw.unsealk,R.raw.unsealagents)) {
             java.io.DataInputStream(res.openRawResource(id).buffered()).use { input ->
                 repeat(openingFrames) {
                     val size=input.readInt()
@@ -381,29 +385,60 @@ class InterfaceTest {
         ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
         ui.onNodeWithText("×5").performClick()
         openAndSkip(ui.onNodeWithText("Открыть ×5",substring=true))
-        ui.onNodeWithText("250 кр.").assertExists()
+        val saved=Game.decode(ui.activity.getSharedPreferences("forma",0).getString("game",null)!!)
+        org.junit.Assert.assertEquals(250L,saved.balance)
+        ui.onAllNodesWithText(credits(saved.balance))[0].assertExists()
         ui.onAllNodesWithText("Осмотреть")[4].performScrollTo().performClick()
         ui.onNodeWithText("Продать за",substring=true).performClick()
         ui.onNodeWithText("Продано").assertExists()
     }
 
-    @Test fun handPreferenceSurvivesReopeningAndDoesNotAffectSale() {
-        openAndSkip(ui.onNodeWithText("Открыть ×1",substring=true))
-        ui.onNodeWithText("Студия").assertIsSelected()
-        ui.onNodeWithText("В руках").performClick().assertIsSelected()
+    @Test fun profileRedeemsPromoOnce() {
+        fun submit() {
+            ui.onNodeWithText("Профиль").performClick()
+            ui.onNodeWithText("Ввести промокод").performClick()
+            ui.onNode(hasSetTextAction()).performTextInput("glozzi")
+            ui.onNodeWithText("Активировать").performClick()
+        }
+        submit()
+        ui.onNodeWithText("Бонус получен").assertExists()
+        ui.onNodeWithText("Готово").performClick()
+        ui.onNodeWithText(credits(10000)).assertExists()
+        ui.activityRule.scenario.recreate()
+        submit()
+        ui.onNodeWithText("Промокод уже использован").assertExists()
+    }
+
+    @Test fun agentDossierAndPersistentProfile() {
+        ui.onNodeWithText("Оперативницы").performClick()
+        ui.onNodeWithText("Кейс «Валькирии»").performClick()
+        ui.onNodeWithText("Сахара").performClick()
+        ui.onNodeWithText("Досье").assertExists()
+        ui.onNodeWithText("В 2D").assertDoesNotExist()
         ui.onNodeWithText("+").performScrollTo().performClick()
         ui.onNodeWithText("1,5×").assertExists()
-        ui.onNodeWithText("В 2D").performClick()
-        ui.onNodeWithText("В руках").assertDoesNotExist()
-        ui.onNodeWithText("В 3D").performClick()
-        ui.onNodeWithText("В руках").assertIsSelected()
+        ui.onNodeWithContentDescription("Закрыть осмотр").performClick()
+        openAndSkip(ui.onNodeWithText("Открыть ×1",substring=true))
+        ui.onNodeWithText("На аватар профиля").performScrollTo().performClick()
         ui.onNodeWithText("Оставить в инвентаре").performClick()
         ui.activityRule.scenario.recreate()
+        val saved=Game.decode(ui.activity.getSharedPreferences("forma",0).getString("game",null)!!)
+        val icon=hasContentDescription("Аватар · ",substring=true)
+        ui.onNode(icon).assertExists()
         ui.onNodeWithText("Инвентарь").performClick()
-        ui.onAllNodesWithText(" кр.",substring=true)[1].performClick()
-        ui.onNodeWithText("В руках").assertIsSelected()
-        ui.onNodeWithText("Студия").performClick().assertIsSelected()
+        ui.onNodeWithText(saved.items.single().skin).performClick()
         ui.onNodeWithText("Продать за",substring=true).performClick()
-        ui.onNodeWithText("Здесь появятся ваши скины").assertExists()
+        ui.onNode(icon).assertDoesNotExist()
+    }
+
+    @Test fun fiveAgentsThroughMovieAndWheel() {
+        ui.onNodeWithText("Оперативницы").performClick()
+        ui.onNodeWithText("×5").performClick()
+        ui.onNodeWithText("Открыть ×5",substring=true).performClick()
+        ui.mainClock.advanceTimeBy(11000)
+        ui.onNodeWithText("Выигрыши · 5").assertExists()
+        ui.onNodeWithText(credits(1750)).assertExists()
+        ui.onAllNodesWithText("Осмотреть")[4].performScrollTo().performClick()
+        ui.onNodeWithText("На аватар профиля").assertExists()
     }
 }

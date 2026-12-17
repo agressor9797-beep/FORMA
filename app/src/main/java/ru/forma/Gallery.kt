@@ -72,7 +72,7 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
         item { Text("Витрина",fontSize=28.sp,fontWeight=Bold) }
         item {
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                cases.indices.chunked(3).forEach { group ->
+                cases.indices.filter { it!=AGENTS }.chunked(3).forEach { group ->
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         group.forEach { id ->
                             val box=cases[id]
@@ -91,6 +91,21 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
                         }
                     }
                 }
+                val agentColor=Color(cases[AGENTS].tint)
+                Row(Modifier.fillMaxWidth().casePanel(agentColor)
+                    .border(1.dp,if(index==AGENTS) agentColor else Color.Transparent,round)
+                    .clickable { if(index==AGENTS) show(AGENTS) else select(AGENTS) }
+                    .padding(horizontal=11.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Row(horizontalArrangement=Arrangement.spacedBy((-10).dp)) {
+                        for(id in listOf(1,5,7)) Image(skinBitmap(art[AGENTS][id],false),null,
+                            Modifier.size(36.dp).clip(CircleShape).border(2.dp,panel,CircleShape))
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
+                        Text("Валькирии",fontWeight=Bold,color=foreground,fontSize=15.sp)
+                        Text("Оперативницы",color=muted,fontSize=12.sp,lineHeight=16.sp)
+                    }
+                    Text(credits(cases[AGENTS].cost),color=agentColor,fontWeight=Bold,fontSize=14.sp)
+                }
             }
         }
         item {
@@ -106,12 +121,12 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
                 }) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("Кейс «${c.name}»",Modifier.weight(1f),fontSize=20.sp,fontWeight=Bold)
-                        Text("${c.finishes.size} скинов  →",color=tint,fontWeight=Bold)
+                        Text(if(index==AGENTS) "Отряд  →" else "${c.finishes.size} скинов  →",color=tint,fontWeight=Bold)
                     }
                     key(index) {
                         val enter=remember { Animatable(0f) }
                         MotionEffect(index) { enter.animateTo(1f,tween(360,easing=LinearOutSlowInEasing)) }
-                        Image(painterResource(crates[index]),null,Modifier.fillMaxWidth().height(184.dp).graphicsLayer {
+                        Image(painterResource(crates[index]),null,Modifier.fillMaxWidth().height(144.dp).graphicsLayer {
                             scaleX=.88f+.12f*enter.value
                             scaleY=scaleX
                             translationX=(1-enter.value)*48.dp.toPx()
@@ -126,7 +141,7 @@ internal fun ColumnScope.Storefront(index: Int, select: (Int)->Unit, discovered:
             Row(Modifier.fillMaxWidth().clickable { show(index) }.padding(vertical=4.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Text("Содержимое",Modifier.weight(1f),fontSize=20.sp,fontWeight=Bold)
-                Text("Все скины  →",color=tint)
+                Text(if(index==AGENTS) "Все досье  →" else "Все скины  →",color=tint)
             }
         }
         items(c.ranges.size) { g ->
@@ -149,7 +164,7 @@ internal fun ColumnScope.CaseContents(discovered: Boolean, index: Int, balance: 
         IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"К витрине") }
         Text(c.name,fontWeight=Bold,fontSize=24.sp)
         Spacer(Modifier.weight(1f))
-        Text("${c.finishes.size} скинов",color=muted)
+        Text(if(index==AGENTS) "${c.finishes.size} досье" else "${c.finishes.size} скинов",color=muted)
     }
     LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),contentPadding=PaddingValues(16.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -186,13 +201,19 @@ private fun skinBitmap(id: Int, full: Boolean): ImageBitmap {
     return remember(id,full) {
         if(full) ImageBitmap.imageResource(resources,id)
         else previews[id] ?: BitmapFactory.decodeResource(resources,id,
-            BitmapFactory.Options().apply { inSampleSize=4 }).asImageBitmap().also { previews.put(id,it) }
+            BitmapFactory.Options().apply { inSampleSize=if(id in art[AGENTS]) 2 else 4 }).asImageBitmap().also { previews.put(id,it) }
     }
 }
 
 @Composable
 internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
     val bitmap=skinBitmap(art[item.box][item.finish],full)
+    if(item.isAgent) {
+        Box(modifier,contentAlignment=Alignment.Center) {
+            Image(bitmap,item.skin,Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
+        }
+        return
+    }
     val wear=(item.wear/1000f).coerceIn(0f,1f)
     val mask=if(wear>0) skinBitmap(if(item.box==KNIVES) knifeMasks[item.knife] else wearMasks[item.box],full) else null
     val filter=remember(wear) {
@@ -226,6 +247,22 @@ internal fun Skin(item: Item, modifier: Modifier, full: Boolean=false) {
 internal fun Tile(item: Item, tag: String, modifier: Modifier = Modifier, starred:Boolean=false) {
     val g=item.grade
     val accent=gradeColor(g)
+    if(item.isAgent) {
+        Box(modifier.fillMaxWidth().height(190.dp).clip(round).background(panel).border(1.dp,accent.copy(.7f),round)) {
+            Image(skinBitmap(art[AGENTS][item.finish],false),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to Color.Transparent,.44f to Color.Transparent,.81f to bg.copy(.88f),1f to bg)))
+            Text(if(starred) "★  $tag" else tag,Modifier.align(Alignment.TopEnd).padding(8.dp)
+                .background(bg.copy(.91f),CircleShape).padding(horizontal=9.dp,vertical=4.dp),
+                color=accent,fontSize=12.sp,fontWeight=Bold)
+            Column(Modifier.align(Alignment.BottomStart).padding(11.dp)) {
+                Text(item.skin,fontWeight=Bold,fontSize=18.sp,color=foreground,lineHeight=22.sp)
+                Text(item.model,color=muted,fontSize=12.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                GradeLabel(g,12.sp)
+            }
+        }
+        return
+    }
     Column(modifier.shadow(5.dp,round).clip(round).background(panel)
         .background(Brush.linearGradient(listOf(accent.copy(.19f),Color.Transparent)))
         .border(1.dp,accent.copy(.38f),round).prism(g).padding(11.dp)) {
@@ -275,45 +312,22 @@ private val finishes = listOf(listOf(
 ))
 
 @Composable
-private fun InspectionModes(hands:Boolean,select:(Boolean)->Unit) {
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        listOf("Студия","В руках").forEachIndexed { index,label ->
-            FilterChip(selected=hands==(index==1),onClick={select(index==1)},
-                label={ Text(label,fontWeight=Bold) },
-                colors=FilterChipDefaults.filterChipColors(labelColor=muted,
-                    selectedContainerColor=gold,selectedLabelColor=bg))
-        }
-    }
-}
-
-@Composable
 private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean, setArt: (Boolean)->Unit) {
-    val context=LocalContext.current
-    val prefs=remember(context) { context.getSharedPreferences("forma",0) }
-    var preferHands by remember { mutableStateOf(prefs.getBoolean("inHands",false)) }
-    val ready=remember(item,artOnly,use3D) { mutableStateOf(false) }
-    val hands=preferHands && use3D && !artOnly
-    var scale by remember(item,artOnly,use3D,hands) { mutableFloatStateOf(1f) }
-    var offset by remember(item,artOnly,use3D,hands) { mutableStateOf(Offset.Zero) }
-    var yaw by remember(item,artOnly,use3D,hands) { mutableFloatStateOf(5f) }
-    var pitch by remember(item,artOnly,use3D,hands) { mutableFloatStateOf(-9f) }
-    var replay by remember(item,use3D,artOnly,hands) { mutableIntStateOf(0) }
-    val flourish=remember(item,use3D,artOnly,hands) { Animatable(1f) }
-    val active=(hands || item.box==KNIVES) && use3D && !artOnly && ready.value
-    if(active && replay>=0) key(replay,hands) {
+    var scale by remember(item,artOnly,use3D) { mutableFloatStateOf(1f) }
+    var offset by remember(item,artOnly,use3D) { mutableStateOf(Offset.Zero) }
+    val ready = remember(item,artOnly,use3D) { mutableStateOf(false) }
+    var yaw by remember(item,artOnly,use3D) { mutableFloatStateOf(5f) }
+    var pitch by remember(item,artOnly,use3D) { mutableFloatStateOf(-9f) }
+    val knife=item.box==KNIVES && use3D && !artOnly
+    var replay by remember(item,use3D,artOnly) { mutableIntStateOf(0) }
+    val flourish=remember(item,use3D,artOnly) { Animatable(1f) }
+    val active=knife && ready.value
+    if(active && replay>=0) key(replay) {
         MotionEffect(item) {
             flourish.snapTo(0f)
-            val duration=when {
-                hands && item.box==KNIVES -> 2560
-                hands && (item.box==1 || item.box==4) -> 2840
-                hands -> 3120
-                item.knife==4 -> 1950
-                else -> 1680
-            }
-            flourish.animateTo(1f,tween(duration,easing=LinearEasing))
+            flourish.animateTo(1f,tween(if(item.knife==4) 1950 else 1680,easing=LinearEasing))
         }
     }
-    val gestureBlend by animateFloatAsState(if(replay<0) 0f else 1f,tween(220),label="hand blend")
     val motion = spring<Float>(dampingRatio=.92f,stiffness=260f)
     val turn by animateFloatAsState(yaw,motion,label="turn")
     val tilt by animateFloatAsState(pitch,motion,label="tilt")
@@ -326,22 +340,13 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
         offset=Offset.Zero
     }
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
-        if(use3D && !artOnly) {
-            InspectionModes(hands) { selected ->
-                if(preferHands!=selected) {
-                    reset()
-                    preferHands=selected
-                    prefs.edit().putBoolean("inHands",selected).apply()
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().heightIn(min=150.dp,max=380.dp).aspectRatio(1.3f)
-            .clipToBounds().pointerInput(item,artOnly,use3D,hands) {
+        Box(Modifier.fillMaxWidth().heightIn(min=150.dp,max=380.dp).aspectRatio(if(item.isAgent) 1f else 1.3f)
+            .clipToBounds().pointerInput(item,artOnly,use3D) {
                 detectTapGestures(onDoubleTap={ if(scale==1f) level(2.5f) else reset() })
-            }.pointerInput(item,artOnly,use3D,hands) {
+            }.pointerInput(item,artOnly,use3D) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed=false)
-                    replay=-1
+                    if(knife) replay=-1
                     do {
                         val event=awaitPointerEvent()
                         val pan=event.calculatePan()
@@ -358,13 +363,8 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                                 scale=next
                             }
                         } else {
-                            if(hands) {
-                                yaw=(yaw+pan.x*65f/size.width).coerceIn(-6f,31f)
-                                pitch=(pitch+pan.y*55f/size.height).coerceIn(-27f,6f)
-                            } else {
-                                yaw+=pan.x*240f/size.width
-                                pitch=(pitch+pan.y*150f/size.height).coerceIn(-88f,88f)
-                            }
+                            yaw+=pan.x*240f/size.width
+                            pitch=(pitch+pan.y*150f/size.height).coerceIn(-88f,88f)
                         }
                         if(pan!=Offset.Zero || multi) event.changes.forEach { if(it.pressed) it.consume() }
                     } while(event.changes.any { it.pressed })
@@ -376,7 +376,8 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                 scaleX=zoomed*reveal
                 scaleY=zoomed*reveal
             }
-            if(artOnly) Image(painterResource(finishes[item.box][item.finish]),"Рисунок скина",
+            if(item.isAgent) Skin(item,view.fillMaxHeight(),full=true)
+            else if(artOnly) Image(painterResource(finishes[item.box][item.finish]),"Рисунок скина",
                 view.fillMaxHeight(),contentScale=ContentScale.Fit)
             else key(item) {
                 // Keep both layers in fixed slots. Frame availability affects drawing only.
@@ -391,12 +392,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                         modifier=Modifier.matchParentSize(),
                         update={
                             val pose=Pose(turn,tilt,zoomed*reveal,shift.x,shift.y,phase?.value ?: 0f)
-                            val t=if(active && replay>=0) flourish.value else 1f
-                            it.move(when {
-                                hands -> pose.inHand(item.box,flourish.value,gestureBlend,item.knife)
-                                active -> pose.flourish(item.knife,t)
-                                else -> pose
-                            })
+                            it.move(if(active && replay>=0) pose.flourish(item.knife,flourish.value) else pose)
                         }
                     )
                 }
@@ -406,7 +402,7 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
             TextButton({level(scale-.5f)},enabled=scale>1f) { Text("−",fontSize=22.sp) }
             TextButton({ reset() }) { Text(String.format(Locale("ru"),"%.1f×",scale)) }
             TextButton({level(scale+.5f)},enabled=scale<4f) { Text("+",fontSize=22.sp) }
-            OutlinedButton({setArt(!artOnly)}) { Text(if(artOnly) "Скин" else "Рисунок") }
+            if(!item.isAgent) OutlinedButton({setArt(!artOnly)}) { Text(if(artOnly) "Скин" else "Рисунок") }
         }
         if(active) {
             TextButton({
@@ -415,23 +411,19 @@ private fun ZoomView(item: Item, reveal: Float, artOnly: Boolean, use3D: Boolean
                 replay=next
             },enabled=!flourish.isRunning) { Text("Повторить анимацию") }
         }
-        Text(when {
-            ready.value -> "Вращайте пальцем · Увеличивайте двумя"
-            hands -> "Если 3D недоступен, останется вид в 2D"
-            else -> "Двойное касание или два пальца"
-        },
+        Text(if(ready.value) "Вращайте пальцем · Увеличивайте двумя" else "Двойное касание или два пальца",
             fontSize=12.sp,color=muted)
     }
 }
 
 @Composable
-internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: (() -> Unit)?, balance: Long, locked:Boolean, starred:Boolean, mark:(Boolean)->Unit, sell: ()->Unit) {
+internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: (() -> Unit)?, balance: Long, locked:Boolean, starred:Boolean, avatar:Boolean, chooseAvatar:()->Unit, mark:(Boolean)->Unit, sell: ()->Unit) {
     val g=item.grade
     val accent=gradeColor(g)
     val preview=item.serial==0L
     val special=!preview && fresh
     val arrival=remember(item) { Animatable(if(special) 0f else 1f) }
-    var use3D by remember { mutableStateOf(true) }
+    var use3D by remember(item) { mutableStateOf(!item.isAgent) }
     var artOnly by remember(item) { mutableStateOf(false) }
     MotionEffect(item) {
         if(special) arrival.animateTo(1f,tween(revealLengths[g],easing=LinearEasing))
@@ -442,16 +434,16 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
         Surface(Modifier.fillMaxSize(),color=bg,contentColor=foreground) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 listOf(accent.copy(.16f),bg,panel)))) {
-                if(special && g>=2) {
+                if(special && g>=2 && !item.isAgent) {
                     Image(painterResource(finishes[item.box][item.finish]),null,Modifier.fillMaxSize()
                         .graphicsLayer { alpha=.05f+flash*.33f; scaleX=1.2f-.2f*t; scaleY=scaleX },
                         contentScale=ContentScale.Crop)
                 }
                 Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(when { preview -> "Осмотр"; fresh -> "Ваш выигрыш"; else -> "Предмет №${item.serial}" },
+                        Text(when { preview && item.isAgent -> "Досье"; preview -> "Осмотр"; fresh -> "Ваш выигрыш"; else -> "Предмет №${item.serial}" },
                             color=foreground,fontWeight=Bold,fontSize=20.sp,modifier=Modifier.weight(1f))
-                        if(!artOnly) OutlinedButton({ use3D=!use3D },contentPadding=PaddingValues(horizontal=12.dp)) {
+                        if(!item.isAgent && !artOnly) OutlinedButton({ use3D=!use3D },contentPadding=PaddingValues(horizontal=12.dp)) {
                             Text(if(use3D) "В 2D" else "В 3D")
                         }
                         IconButton(close) { Icon(Icons.Default.Close,"Закрыть осмотр") }
@@ -470,14 +462,21 @@ internal fun Inspect(item: Item, fresh: Boolean, close: ()->Unit, repeatOpen: ((
                         }
                         Text(if(g==SECRET) "${item.model} | ${item.skin}" else item.skin,fontSize=26.sp,color=foreground,fontWeight=Bold)
                         Text("${item.model}  ·  № ${if(preview) item.finish+1 else item.serial}",color=muted)
+                        if(item.isAgent) {
+                            if(!preview) OutlinedButton(chooseAvatar) {
+                                Text(if(avatar) "Снять аватар" else "На аватар профиля")
+                            }
+                            Text(agents[item.finish].bio,Modifier.fillMaxWidth().padding(horizontal=24.dp),
+                                color=muted,fontSize=15.sp,lineHeight=22.sp)
+                        }
                         if(!preview) Row {
                             TextButton({mark(false)}) { Text(if(starred) "★ В избранном" else "☆ В избранное") }
                             TextButton({mark(true)}) { Text(if(locked) "Снять защиту" else "Защитить") }
                         }
                         if(preview) {
                             Text("Шанс выпадения ${cases[item.box].chance[g]} %",color=foreground)
-                            Text("${credits(item.copy(wear=1000).price)} — ${credits(item.price)}",color=gold)
-                        } else {
+                            Text(if(item.isAgent) credits(item.price) else "${credits(item.copy(wear=1000).price)} — ${credits(item.price)}",color=gold)
+                        } else if(!item.isAgent) {
                             Text(item.condition+" · "+String.format(Locale("ru"),"%.3f",item.wear/1000f),color=foreground)
                             LinearProgressIndicator(progress={item.wear/1000f},
                                 Modifier.fillMaxWidth(.8f),color=accent)

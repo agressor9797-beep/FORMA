@@ -25,6 +25,7 @@ if variant==2: black=mat((.018,.021,.029),.4);body=mat((.082,.055,.15));rim=mat(
 if variant==3: black=mat((.018,.021,.029),.4);body=mat((.14,.021,.027));rim=mat((.38,.095,.07),.8);steel=mat((.62,.72,.84),.88,.24);orange=mat((.92,.075,.038),.32);light=mat((1,.17,.06),0,.38,5)
 if variant==4: black=mat((.018,.021,.029),.4);body=mat((.029,.032,.039));rim=mat((.63,.35,.08),.8);steel=mat((.62,.72,.84),.88,.24);orange=mat((1,.59,.105),.87);light=mat((1,.66,.17),0,.38,5)
 if variant==5: black=mat((.018,.021,.029),.4);body=mat((.014,.082,.064));rim=mat((.12,.37,.31),.8);steel=mat((.62,.72,.84),.88,.24);orange=mat((.09,.93,.56),.87);light=mat((.25,1,.65),0,.38,5)
+if variant==6: black=mat((.018,.012,.024),.35);body=mat((.14,.017,.066));rim=mat((.32,.19,.205),.8);steel=mat((.77,.67,.46),.84,.23);orange=mat((1,.52,.33),.7);light=mat((1,.085,.33),0,.38,5)
 def root(loc):
  o=b.data.objects.new('pivot',None);s.collection.objects.link(o);o.location=loc;return o
 base=root((0,0,0));lid=root((0,1.14,0));lid.parent=base
@@ -65,10 +66,14 @@ if variant==2: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.locatio
 if variant==3: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.location=(.98,-1.14,.6);o.data.body="M4A1-S";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=.52;o.data.extrude=.01;o.data.materials.append(orange)
 if variant==4: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.location=(.98,-1.14,.6);o.data.body="DESERT\nEAGLE";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=.57;o.data.extrude=.01;o.data.materials.append(orange)
 if variant==5: b.ops.object.text_add();o=b.context.object;o.parent=lid;o.location=(.98,-1.14,.6);o.data.body="EDGE";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=.93;o.data.extrude=.01;o.data.materials.append(orange)
-if variant in (4,5):
+if variant==6:
+ b.ops.object.text_add();o=b.context.object;o.parent=lid;o.location=(.98,-1.14,.6)
+ o.data.body="AGENTS";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
+ o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=.59;o.data.extrude=.01;o.data.materials.append(orange)
+if variant in (4,5,6):
  b.ops.object.text_add()
  o=b.context.object;o.parent=lid;o.location=(-.8,-1.14,.616)
- o.data.body="DE" if variant==4 else "VI";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
+ o.data.body="DE" if variant==4 else "VI" if variant==5 else "VII";o.data.font=b.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
  o.data.align_x='CENTER';o.data.align_y='CENTER';o.data.size=1.26;o.data.extrude=.01;o.data.materials.append(black)
 locks=[]
 for i in [-1,1]:
@@ -92,7 +97,7 @@ if variant==1: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25
 if variant==2: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=50;base.scale.x=1.32
 if variant==3: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=50;base.scale.x=1.15
 if variant==4: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=50;base.scale.x=.95
-if variant==5: cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=50;base.scale.x=1.03
+if variant in (5,6): cam=b.data.cameras.new('product');s.camera=place(cam,(-3,-11,5.25),(0,0,.52));cam.lens=50;base.scale.x=1.03
 for pos,power,size,col in [((-4,-3,6),640,4,(1,.9,.81)),((2,3,4),950,3,(.65,.76,1)),((5,-3,1),440,2,(1,.75,.51)),((-3,-4,.2),130,2,(.73,.8,1))]:
  l=b.data.lights.new('soft','AREA');l.energy=power;l.size=size;l.color=col;place(l,pos,(0,0,0))
 if variant==0: l=b.data.lights.new('glow','POINT');l.color=(1,.25,.025);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
@@ -100,6 +105,7 @@ if variant==1: l=b.data.lights.new('glow','POINT');l.color=(.03,.78,1);l.shadow_
 if variant==2: l=b.data.lights.new('glow','POINT');l.color=(.6,.17,1);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
 if variant==3: l=b.data.lights.new('glow','POINT');l.color=(1,.055,.03);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
 if variant==4: l=b.data.lights.new('glow','POINT');l.color=(1,.46,.085);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
+if variant==6: l=b.data.lights.new('glow','POINT');l.color=(1,.05,.22);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
 if variant==5: l=b.data.lights.new('glow','POINT');l.color=(.085,1,.57);l.shadow_soft_size=.72;place(l,(0,0,.38),(0,0,0))
 def smooth(x):
  x=min(1,max(0,x));return x*x*(3-2*x)
@@ -123,7 +129,7 @@ for f in map(int,args[2:]):
  s.render.filepath=args[1]+'/%02d.png'%f
  b.ops.render.render(write_still=True)
 
-if variant==5:
+if variant in (5,6):
  s.camera.location=(-3,-11,5.25)
  s.camera.rotation_euler=(Vector((0,0,-.2))-s.camera.location).to_track_quat('-Z','Y').to_euler()
  cam.lens=72
@@ -134,5 +140,5 @@ if variant==5:
  s.render.resolution_x=1000
  s.render.resolution_y=664
  s.cycles.samples=24
- s.render.filepath=args[1]+'/casek.png'
+ s.render.filepath=args[1]+('/casek.png' if variant==5 else '/caseagents.png')
  b.ops.render.render(write_still=True)

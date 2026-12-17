@@ -143,7 +143,7 @@ private fun Quote(item:Item,day:Long) {
     val prices=(6 downTo 0).map { item.ask(day-it) }
     val low=prices.min()
     val delta=(prices.max()-low).coerceAtLeast(1)
-    Text("Цена покупки за 7 дней  ·  износ 0,500",fontSize=13.sp,color=muted)
+    Text(if(item.isAgent) "Цена покупки за 7 дней" else "Цена покупки за 7 дней  ·  износ 0,500",fontSize=13.sp,color=muted)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
         prices.forEachIndexed { i,price ->
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -182,10 +182,10 @@ private fun ColumnScope.Market(game:Game,day:Long,save:(Game)->Unit) {
     }
     val buy=mode==0
     Chips(listOf("Все")+boxNames,box) {box=it}
-    Text(if(buy) "Цены и скидка дня обновляются в 00:00 UTC." else "Цена учитывает износ. Защищённые и секретные скины скрыты.",color=muted,fontSize=13.sp)
+    Text(if(buy) "Цены и скидка дня обновляются в 00:00 UTC." else "Для оружия учитывается износ. Защищённые и секретные предметы скрыты.",color=muted,fontSize=13.sp)
     val list=remember(game,day,box,buy) { (if(buy) marketItems.sortedByDescending { it.offer(day) }
         else game.items.filter { it.serial !in p.locks && it.grade!=SECRET }).filter { box==0 || it.box==box-1 } }
-    if(list.isEmpty()) Text("Нет доступных скинов")
+    if(list.isEmpty()) Text("Нет доступных предметов")
     key(mode,box) {
         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             items(list) { item ->
@@ -234,7 +234,7 @@ private fun ColumnScope.Upgrade(game:Game,save:(Game)->Unit,inspect:(Item)->Unit
     if(start==null) Text(if(pool.isEmpty()) "Нет подходящих предметов без защиты." else "Выберите предмет, которым готовы рискнуть.",color=muted)
     else {
         TextButton({source=null}) { Text("←  ${start.skin}  ·  ${credits(start.price)}") }
-        Text("Выберите цель. При неудаче исходный скин исчезнет.",color=muted,fontSize=14.sp)
+        Text("Выберите цель. При неудаче исходный предмет исчезнет.",color=muted,fontSize=14.sp)
     }
     fun chance(a:Item,b:Item)=String.format(Locale("ru"),"%.2f %%",a.chanceFor(b)/100.0)
     key(start) {
@@ -253,13 +253,13 @@ private fun ColumnScope.Upgrade(game:Game,save:(Game)->Unit,inspect:(Item)->Unit
     }
     val end=target
     if(start!=null && end!=null) Confirm("Шанс ${chance(start,end)}",
-        "Вы отдаёте «${start.skin}» №${start.serial}. При успехе получите «${end.skin}» за ${credits(end.price)} с износом 0,500. При неудаче ничего не получите.",
+        "Вы отдаёте «${start.skin}» №${start.serial}. При успехе получите «${end.skin}» за ${credits(end.price)}${if(end.isAgent) "" else " с износом 0,500"}. При неудаче ничего не получите.",
         {target=null}) {
         val next=game.upgrade(start.serial,end)
         source=null
         save(next)
         if(next.items.size==game.items.size && next!==game) {
-            result="Получен скин «${end.skin}»"
+            result="Получен предмет «${end.skin}»"
             inspect(next.items.first())
         } else result="Неудача. Предмет «${start.skin}» потерян."
     }
@@ -276,7 +276,7 @@ private fun ColumnScope.Duel(game:Game,save:(Game)->Unit) {
         Chips(boxNames,box) {box=it;result=null}
         Panel(lilac) {
             Text("Вы против бота   ·   ${game.progress.wins} побед из ${game.progress.battles}",fontWeight=Bold)
-            Text("Каждый открывает один кейс. Побеждает более дорогой скин. Победитель получает оба, при ничьей каждый оставляет свой.",color=muted,fontSize=14.sp)
+            Text("Каждый открывает один кейс. Побеждает более дорогой предмет. Победитель получает оба, при ничьей каждый оставляет свой.",color=muted,fontSize=14.sp)
         }
         val battle=result
         if(battle==null) Image(painterResource(crates[box]),null,Modifier.fillMaxWidth().height(170.dp))
@@ -289,7 +289,7 @@ private fun ColumnScope.Duel(game:Game,save:(Game)->Unit) {
             Text(if(game.balance>=cost) "В бой  ·  ${credits(cost)}" else "Не хватает ${credits(cost-game.balance)}")
         }
     }
-    if(confirm) Confirm("Битва за ${credits(cost)}","При поражении вы потеряете стоимость открытия и не получите скинов.",{confirm=false}) {
+    if(confirm) Confirm("Битва за ${credits(cost)}","При поражении вы потеряете стоимость открытия и не получите предметов.",{confirm=false}) {
         game.battle(box)?.let { round ->
             result=round
             save(round.game)
@@ -315,9 +315,9 @@ private fun SectionResult(a:Item,b:Item) {
         }
     }
     if(t==1f) Text(when {
-        a.price>b.price -> "Победа! Оба скина в инвентаре."
-        a.price==b.price -> "Ничья. Ваш скин в инвентаре."
-        else -> "Победа бота. Оба скина у соперника."
+        a.price>b.price -> "Победа! Оба предмета в инвентаре."
+        a.price==b.price -> "Ничья. Ваш предмет в инвентаре."
+        else -> "Победа бота. Оба предмета у соперника."
     },color=if(a.price>=b.price) mint else coral,fontWeight=Bold)
 }
 
@@ -349,7 +349,7 @@ internal fun ColumnScope.Club(game:Game,now:Long,save:(Game)->Unit,inspect:(Item
                             }
                         }
                     }
-                    val hints=listOf("","Цены дня и история сделок","${game.progress.seen.bitCount()} из ${catalog.size} скинов","Шанс получить дорогой скин","Поединок с виртуальным соперником")
+                    val hints=listOf("","Цены дня и история сделок","${game.progress.seen.bitCount()} из ${catalog.size} предметов","Шанс получить дорогой предмет","Поединок с виртуальным соперником")
                     val colors=listOf(gold,mint,gold,lilac,coral)
                     listOf(1,2,3,4).forEach { n ->
                         Box(Modifier.clip(round).clickable { page=n }) {

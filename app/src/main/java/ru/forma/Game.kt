@@ -30,6 +30,19 @@ data class Collection(val name: String, val cost: Int, val tint: Long,
 const val EXCLUSIVE = 4
 const val SECRET = 5
 const val BLACK_SUN = 25
+const val AGENTS = 6
+
+internal data class Agent(val callSign:String, val role:String, val bio:String, val value:Int)
+internal val agents=listOf(
+    Agent("Сахара","Разведка","Амина выросла у края пустыни. Даже в песчаную бурю она находит дорогу к группе.",220),
+    Agent("Рысь","Спасатель","Мэйв знает горные тропы наизусть. Из каждой экспедиции она привозит камень для своей коллекции.",260),
+    Agent("Кира","Аналитик","Рин работала ночным диспетчером. По паре кадров с городских камер она узнаёт нужный квартал.",300),
+    Agent("Вега","Переговорщик","У Елены в кармане всегда лежит старый диктофон. Перед встречей она слушает, как собеседник делает паузы.",510),
+    Agent("Искра","Инженер","Прия собирала радиоприёмники с детства. Её голос в наушниках означает, что связь восстановлена.",640),
+    Agent("Аврора","Полярный гид","Фрейя провела три зимы за полярным кругом. В редкие выходные она снимает северное сияние на плёнку.",1300),
+    Agent("Комета","Пилот","Лусия начинала с почтовых рейсов между островами. Теперь она забирает отряд с самых трудных площадок.",4100),
+    Agent("Астра","Командир","Валерия собрала отряд «Валькирии». Перед каждым вылетом она лично проверяет, что на борту хватит мест для всех.",19000)
+)
 
 val cases = listOf(Collection("АК-47",250,0xFFFFB46C,
     listOf(0..9,10..15,16..19,20..22,23..24,BLACK_SUN..BLACK_SUN),
@@ -90,18 +103,27 @@ val cases = listOf(Collection("АК-47",250,0xFFFFB46C,
     Finish("Полярная дуга",4100), Finish("Магма",4900),
     Finish("Огненный опал",13000), Finish("Аметистовая ночь",15000),
     Finish("Солнечный венец",50000)
-)))
+)),Collection("Валькирии",650,0xFFFF93AF,
+    listOf(0..2,3..4,5..5,6..6,7..7),
+    listOf(6600,2400,750,220,30),agents.map { Finish(it.callSign,it.value) }
+))
 
 const val KNIVES=5
 internal val knifeNames=listOf("Штык-нож","Стилет","Коготь","Керамбит","Бабочка")
 internal val Item.knife get()=if(box==KNIVES) finish%5 else -1
-internal val Item.model get()=if(box==KNIVES) knifeNames[knife] else cases[box].name
+internal val Item.isAgent get()=box==AGENTS
+internal val Item.model get()=when(box) {
+    AGENTS -> agents[finish].role
+    KNIVES -> knifeNames[knife]
+    else -> cases[box].name
+}
+internal fun drawWear(box:Int,random:Random)=if(box==AGENTS) 0 else random.nextInt(1001)
 val grades = listOf("Обычный","Редкий","Эпический","Легендарный","Эксклюзивный","Секретный")
 data class Item(val serial: Long, val box: Int, val finish: Int, val wear: Int) {
     val grade get() = cases[box].ranges.indexOfFirst { finish in it }
     val skin get() = cases[box].finishes[finish].name
-    val price get() = cases[box].finishes[finish].price.toLong() * (1500 - wear) / 1000
-    val condition get() = when(wear) {
+    val price get() = cases[box].finishes[finish].price.toLong() * (if(isAgent) 1000 else 1500-wear) / 1000
+    val condition get() = if(isAgent) model else when(wear) {
         in 0..69 -> "Как новый"
         in 70..149 -> "Лёгкие следы"
         in 150..379 -> "Умеренный износ"
@@ -110,6 +132,7 @@ data class Item(val serial: Long, val box: Int, val finish: Int, val wear: Int) 
     }
 }
 val quantities = listOf(1, 3, 5)
+internal val promoRewards=mapOf("glozzi" to 5000L)
 const val DAILY = 750
 const val INPUTS = 5
 
@@ -130,6 +153,17 @@ data class Game(
     val archiveValue: Long = 0,
     val progress: Progress = Progress()
 ) {
+    val avatar get()=progress.avatarId?.let { id -> items.find { it.serial==id && it.isAgent } }
+    fun toggleAvatar(id:Long):Game {
+        if(items.none { it.serial==id && it.isAgent }) return this
+        return copy(progress=progress.copy(avatarId=if(progress.avatarId==id) null else id))
+    }
+    fun applyPromo(input:String):Game {
+        val key=input.trim().lowercase()
+        val bonus=promoRewards[key] ?: return this
+        if(key in progress.claimedPromos) return this
+        return copy(balance=balance+bonus,progress=progress.copy(claimedPromos=progress.claimedPromos+key))
+    }
     fun discovered(box:Int):Boolean {
         val secret=cases[box].ranges.getOrNull(SECRET) ?: return false
         return progress.seen.testBit(Item(0,box,secret.first,0).albumIndex)
@@ -141,14 +175,14 @@ data class Game(
         Goal("Торговец", sold, 10),
         Goal("Мастер обмена", contracts, 1),
         Goal("Постоянный гость", gifts, 7),
-        Goal("Эксклюзивный скин", if(best>=EXCLUSIVE) 1 else 0, 1)
+        Goal("Эксклюзивный предмет", if(best>=EXCLUSIVE) 1 else 0, 1)
     )
     fun restore() = if (bankrupt) copy(balance = 5000) else this
     fun claim(day: Long) = if(day > lastDay)
         copy(lastDay=day, gifts=gifts+1, balance=balance+DAILY) else this
 
     private fun award(box: Int, grade: Int, rng: Random): Game {
-        val prize = Item(opened+contracts+progress.extra,box,cases[box].ranges[grade].random(rng),rng.nextInt(1001))
+        val prize = Item(opened+contracts+progress.extra,box,cases[box].ranges[grade].random(rng),drawWear(box,rng))
         return receive(listOf(prize))
     }
     fun open(box: Int, random: Random = Random.Default): Game = openBatch(box, 1, random)
@@ -158,7 +192,7 @@ data class Game(
         val cost = cases[box].cost.toLong() * count
         if (balance < cost) return this
         val drops = List(count) { i ->
-            Item(nextId + i, box, cases[box].drawFinish(random), random.nextInt(1001))
+            Item(nextId + i, box, cases[box].drawFinish(random), drawWear(box,random))
         }
         return copy(balance = balance - cost, opened = opened + count).receive(drops.reversed())
     }

@@ -238,7 +238,7 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     var decoded by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        DataInputStream(res.openRawResource(listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde,R.raw.unsealk)[box]).buffered()).use { input ->
+        DataInputStream(res.openRawResource(listOf(R.raw.unseal,R.raw.unseal22,R.raw.unsealawp,R.raw.unsealm4,R.raw.unsealde,R.raw.unsealk,R.raw.unsealagents)[box]).buffered()).use { input ->
             var last=-1
             snapshotFlow { (time.value*(openingFrames-1)).roundToInt() }.collect { index ->
                 if(index>last) {
@@ -267,7 +267,7 @@ internal fun ColumnScope.Unseal(box: Int,finish: ()->Unit) {
         }
         done()
     }
-    val poster=listOf(R.drawable.unseal_start,R.drawable.start22,R.drawable.startawp,R.drawable.startm4,R.drawable.startde,R.drawable.startk)[box]
+    val poster=listOf(R.drawable.unseal_start,R.drawable.start22,R.drawable.startawp,R.drawable.startm4,R.drawable.startde,R.drawable.startk,R.drawable.startagents)[box]
     Box(Modifier.weight(1f).fillMaxWidth().caseShot(box,decoded,tint).drawBehind {
         val light=((time.value-.47f)*2.5f).coerceIn(0f,1f)
         drawRect(Brush.radialGradient(listOf(tint.copy(.12f+.45f*light),Color.Transparent)))

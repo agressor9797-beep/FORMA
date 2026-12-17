@@ -45,7 +45,7 @@ internal fun Modifier.caseShot(box:Int,frame:Int,tint:Color):Modifier {
     val f=frame.toFloat()
     val push=f.ramp(2f,10f)*(1f-f.ramp(14f,22f))
     val aim=1f-2*f.ramp(9f,15f)
-    val span=listOf(.28f,.28f,.30f,.29f,.24f,.26f)[box]
+    val span=listOf(.28f,.28f,.30f,.29f,.24f,.26f,.26f)[box]
     return clipToBounds().graphicsLayer {
         scaleX=1f+.34f*push
         scaleY=scaleX
